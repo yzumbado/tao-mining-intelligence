@@ -1,8 +1,5 @@
 """Property tests for MetricsEngine.compute_price_trend."""
 
-import sys
-sys.path.insert(0, "lambda")
-
 from hypothesis import given, strategies as st, assume
 from src.processor.metrics import MetricsEngine
 
