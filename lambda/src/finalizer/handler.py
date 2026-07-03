@@ -264,6 +264,10 @@ def _generate_rankings(all_metrics: dict[int, dict],
         sm_risk = _safe_float(
             data.get("self_mining_risk", {}).get("risk_score", 0.0))
 
+        # Owner-concentration risk
+        owner_conc = data.get("owner_concentration", {})
+        owner_conc_risk = _safe_float(owner_conc.get("risk_score", 0.0))
+
         # Net flow EMA from stake history
         net_flow_ema = (flow_emas or {}).get(netuid, 0.0)
 
@@ -298,6 +302,7 @@ def _generate_rankings(all_metrics: dict[int, dict],
             "price_trend_7d": (price_trends or {}).get(netuid, {}).get("price_trend_7d", 0.0),
             "price_volatility_7d": (price_trends or {}).get(netuid, {}).get("price_volatility_7d", 0.0),
             "trend_direction": (price_trends or {}).get(netuid, {}).get("trend_direction", "stable"),
+            "owner_concentration": owner_conc_risk,
         })
 
     # Sort by attractiveness score descending

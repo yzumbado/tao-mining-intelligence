@@ -1475,6 +1475,114 @@ class MetricsEngine:
 
 
     # =========================================================================
+    # Owner-Concentration Signal
+    # =========================================================================
+
+    @staticmethod
+    def compute_owner_concentration(
+        owner_coldkey: str, neurons: list[Neuron]
+    ) -> dict:
+        """Detect when subnet owner captures miner emission via their own coldkey.
+
+        Metric:
+            name: Owner Concentration
+            status: HYPOTHESIS
+            hypothesis: |
+                When the subnet owner's coldkey is also an earning miner's coldkey,
+                the owner captures miner emission directly. This pattern (found on SN95)
+                differs from self-mining: validators may be independent, but the owner
+                still monopolizes miner rewards using proprietary software that locks
+                out competition.
+            formula: |
+                owner_miners = neurons where coldkey == owner_coldkey AND emission > 0
+                total_miner_emission = sum(emission for earning miners)
+                owner_emission = sum(emission for owner_miners)
+                owner_emission_share = owner_emission / total_miner_emission
+                risk_score = owner_emission_share (linear: 100% capture = 1.0 risk)
+            usefulness_mining: Avoid subnets where owner locks out competition
+            usefulness_staking: Informational — owner-controlled subnets may be stable but not open
+            usefulness_risk: Distinguishes closed/proprietary subnets from open competition
+            output_range: "risk_score: [0.0, 1.0]; owner_emission_share: [0.0, 1.0]"
+            known_issues: |
+                - Cannot detect if owner uses a DIFFERENT coldkey for mining (requires
+                  off-chain analysis or wallet graph)
+                - Legitimate bootstrap phase may show owner mining temporarily
+            assumptions: |
+                - Subnet owner coldkey from chain (SubnetOwner query) is accurate
+                - Higher owner_emission_share = less open competition = higher risk
+            validated_against: |
+                - SN95: owner == sole earning miner, expected risk_score ~1.0
+
+        Args:
+            owner_coldkey: The subnet owner's SS58 coldkey address from chain.
+            neurons: All neurons in the subnet.
+
+        Returns:
+            Dict with risk_score [0.0, 1.0], owner_is_mining bool,
+            owner_emission_share [0.0, 1.0], owner_miners_count, and signals list.
+        """
+        default = {
+            "risk_score": 0.0,
+            "owner_is_mining": False,
+            "owner_emission_share": 0.0,
+            "owner_miners_count": 0,
+            "earning_miners_total": 0,
+            "signals": [],
+        }
+
+        if not owner_coldkey or not neurons:
+            return default
+
+        # Identify earning miners (non-validators with emission > 0)
+        earning_miners = [
+            n for n in neurons
+            if n.emission > 0 and not n.is_validator
+        ]
+
+        if not earning_miners:
+            return default
+
+        # Find miners controlled by the owner's coldkey
+        owner_miners = [m for m in earning_miners if m.coldkey == owner_coldkey]
+
+        if not owner_miners:
+            return default
+
+        # Compute emission share captured by owner
+        total_miner_emission = sum(m.emission for m in earning_miners)
+        owner_emission = sum(m.emission for m in owner_miners)
+
+        if total_miner_emission <= 0:
+            return default
+
+        owner_emission_share = owner_emission / total_miner_emission
+
+        # Build signals
+        signals: list[str] = []
+        signals.append("owner_is_earning_miner")
+
+        if owner_emission_share >= 0.9:
+            signals.append("owner_dominates_emission")
+        elif owner_emission_share >= 0.5:
+            signals.append("owner_majority_emission")
+
+        if len(owner_miners) == len(earning_miners):
+            signals.append("owner_is_sole_earner")
+
+        # Risk score: linear with emission share
+        # Owner capturing 100% = risk 1.0, 50% = 0.5, etc.
+        risk_score = min(1.0, owner_emission_share)
+
+        return {
+            "risk_score": round(risk_score, 4),
+            "owner_is_mining": True,
+            "owner_emission_share": round(owner_emission_share, 4),
+            "owner_miners_count": len(owner_miners),
+            "earning_miners_total": len(earning_miners),
+            "signals": signals,
+        }
+
+    # =========================================================================
     # Price Trend Analysis (from Market Observer history)
     # =========================================================================
 

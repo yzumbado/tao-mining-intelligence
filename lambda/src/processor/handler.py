@@ -183,12 +183,20 @@ def handle(event: dict, context: Any) -> dict:
         self_mining_risk = MetricsEngine.compute_self_mining_risk(neurons)
         metrics_computed.append("self_mining_risk")
 
+        # Owner-concentration signal (requires chain-data snapshot for subnet_owner)
+        chain_data = _storage.read_snapshot(
+            _storage.get_date_path("raw/chain-data", date, netuid))
+        owner_coldkey = (chain_data or {}).get("data", {}).get("subnet_owner", "")
+        owner_concentration = MetricsEngine.compute_owner_concentration(owner_coldkey, neurons)
+        metrics_computed.append("owner_concentration")
+
         # Store derived metrics to S3
         derived_data = _build_derived_output(
             netuid, date, dereg_risks, competitive_density, emission_trend,
             roi, reward_model, gini, top_3, taoflow, churn, validator_landscape,
             self_mining_risk=self_mining_risk,
             concentration_risk=concentration_risk,
+            owner_concentration=owner_concentration,
             real_apy=real_apy,
             pool_tao_liquidity=pool_tao,
             registration_cost_tao=reg_cost_tao,
@@ -365,6 +373,7 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
                           taoflow, churn, validator_landscape,
                           self_mining_risk: Optional[dict] = None,
                           concentration_risk: Optional[dict] = None,
+                          owner_concentration: Optional[dict] = None,
                           real_apy: float = 0.0,
                           pool_tao_liquidity: float = 0.0,
                           registration_cost_tao: float = 0.0,
@@ -436,6 +445,7 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
             },
             "self_mining_risk": self_mining_risk or {"risk_score": 0.0, "signals": []},
             "concentration_risk": concentration_risk or {"risk": 0.0, "tier": "healthy"},
+            "owner_concentration": owner_concentration or {"risk_score": 0.0, "owner_is_mining": False, "owner_emission_share": 0.0, "signals": []},
             "real_apy_percent": real_apy,
         },
     }
