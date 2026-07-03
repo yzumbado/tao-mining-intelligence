@@ -62,7 +62,7 @@ The user (or Kiro agent) reads our `rankings.json` and makes decisions like:
 - "SN44 has 82% APY and low self-mining risk → stake 1000τ there"
 - "SN97 scores 0.0 (self-mining=1.0) → avoid, emissions will be blocked"
 - "SN9 yields 95τ/day but only 1 earning miner → extreme WTA, only enter if I can be top"
-- "SN97 scores 0.0 (self-mining=1.0) → avoid, emissions will be blocked"
+- "SN95 owner_concentration=1.0 → owner controls all miner emission, proprietary software locks out competition"
 - "SN9 yields 95τ/day but only 1 earning miner → extreme WTA, only enter if I can be top"
 
 ## How to Orient Yourself
@@ -246,7 +246,7 @@ lambda/src/
 
 ### Completed:
 - ✅ All 5 development phases complete (SDK validation → core infra → metrics → handlers → site/deploy)
-- ✅ 264 tests passing (property, unit, integration, CDK)
+- ✅ 279 tests passing (property, unit, integration, CDK)
 - ✅ 17 metric algorithms + price trends, all cross-validated against live chain
 - ✅ Security hardening, SNS alerting, conformance post-conditions
 - ✅ AD18 independent refresh fully implemented (old batch model removed)
@@ -274,6 +274,21 @@ lambda/src/
 - Phase C-E (cross-day drift, automated remediation) remain as backlog
 
 
+
+### Session 2026-07-03 Findings (context for next agent):
+
+#### Accomplishments:
+- **P0 backlog cleanup verified**: Dead code (orchestrator/, collector/) already removed. pyproject.toml already pinned. Repo artifacts already cleaned. Only real fix: removed sys.path.insert from test_price_trend.py.
+- **Owner-concentration signal implemented**: New metric `compute_owner_concentration()` detects when subnet owner's coldkey is an earning miner. Linear risk = emission share captured. Fully wired: Processor reads raw/chain-data → computes → stores in derived metrics. Finalizer reads → adds to rankings.json as `owner_concentration` field [0.0, 1.0].
+- **13 new property tests**: 4 Hypothesis (200 examples each) + 9 deterministic edge cases. Total test count: 279.
+
+#### Key Design Decisions:
+1. **Linear risk model** (risk = owner_emission_share): No thresholds to calibrate. Monotone and interpretable. Owner capturing 60% gets risk 0.6, not a binary flag.
+2. **Complementary to self_mining_risk**: self_mining_risk detects validator-miner coldkey overlap. owner_concentration detects owner-as-miner regardless of validator independence. Both can be zero or both can flag simultaneously.
+3. **Reads already-collected data**: chain-data snapshot (SubnetOwner query) was being collected but not consumed by Processor. No new chain queries needed.
+
+#### Limitation:
+- Cannot detect owners using a DIFFERENT coldkey for mining (requires off-chain wallet graph analysis, future Stage 3+ work).
 
 ### Session 2026-06-07 Findings (context for next agent):
 
@@ -315,7 +330,6 @@ lambda/src/
 - [ ] Lambda stub exists in CDK (tao-strategizer)
 
 **P3 — Backlog:**
-- [ ] Add owner-concentration signal: detect when subnet owner coldkey == sole earning miner coldkey (SN95 case — owner controls 100% of miner emission but self_mining_risk=0.0 because validators are independent)
 - [ ] Stage 2 RESEARCH: LLM enrichment S3 drop-box (Phase 3 of research design)
 - [ ] Label slippage as "upper bound" in site HTML (done in JSON/schema, not in template)
 - [ ] Update validate_all_metrics.py for new fields (earning_miners_count, delegate_take, pool_tao)
