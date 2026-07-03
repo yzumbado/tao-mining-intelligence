@@ -315,6 +315,7 @@ lambda/src/
 - [ ] Lambda stub exists in CDK (tao-strategizer)
 
 **P3 — Backlog:**
+- [ ] Add owner-concentration signal: detect when subnet owner coldkey == sole earning miner coldkey (SN95 case — owner controls 100% of miner emission but self_mining_risk=0.0 because validators are independent)
 - [ ] Stage 2 RESEARCH: LLM enrichment S3 drop-box (Phase 3 of research design)
 - [ ] Label slippage as "upper bound" in site HTML (done in JSON/schema, not in template)
 - [ ] Update validate_all_metrics.py for new fields (earning_miners_count, delegate_take, pool_tao)
