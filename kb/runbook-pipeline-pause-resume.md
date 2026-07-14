@@ -1,8 +1,12 @@
 # Runbook: Pipeline Pause & Resume
 
-## Status: PAUSED (2026-06-29)
+## Status: RUNNING ✅ (re-enabled ~2026-07-01, verified 2026-07-14)
 
-## Why We Paused
+Pipeline was re-enabled after the July free tier reset. All 4 EventBridge rules are ENABLED, 10+ per-subnet schedules are self-perpetuating, and data is fresh. Steady state is ~131 collector invocations/day with 2-3 timeouts (self-healing).
+
+---
+
+## Previous Pause History (2026-06-28 → 2026-07-01)
 
 A 3-day invocation spike (June 18-21) caused the Lambda free tier GB-seconds overage:
 - Normal: 131 collector invocations/day → 32,442 GB-s/month (8% of free tier)
@@ -31,11 +35,11 @@ aws scheduler list-schedules --profile tao --region us-east-1 --output json --qu
   python3 -c "import json,sys,subprocess; [subprocess.run(f'aws scheduler delete-schedule --name {n} --profile tao --region us-east-1'.split()) for n in json.load(sys.stdin)]"
 ```
 
-### Current State (as of pause)
+### State During Pause (historical, no longer current)
 - 0 EventBridge Rules
 - 0 EventBridge Scheduler schedules
 - All Lambdas deployed but at **June 22 code** (spike fix NOT yet deployed)
-- DLQ contains ~11,097 stale messages from spike period (14-day retention, expiring by Jul 5)
+- DLQ contained ~11,097 stale messages from spike period (14-day retention, expired by Jul 5)
 - S3 data, DynamoDB state, and CloudFront site intact (last data: 2026-06-29 06:00 UTC)
 
 ---
@@ -96,7 +100,7 @@ aws events list-rules --name-prefix tao --profile tao --region us-east-1 --query
 cd /Users/yvvargas/ai-workspace/coauthor-workspace/Kiro-me/projects/tao-mining-intelligence
 source .venv/bin/activate
 .venv/bin/pytest tests/ -q
-# Expected: 264 passed
+# Expected: 279 passed
 ```
 
 ---

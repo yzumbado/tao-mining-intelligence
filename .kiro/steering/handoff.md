@@ -221,22 +221,24 @@ lambda/src/
 
 ## What's Next (Post-Development)
 
-### Production Status: PAUSED (2026-06-28)
+### Production Status: RUNNING ✅ (re-enabled ~2026-07-01, verified 2026-07-14)
 
-**Action taken**: All EventBridge rules disabled to prevent free tier overage.
+All EventBridge rules are ENABLED and the pipeline is autonomous:
 
-- HourlyDiscovery (every 1h) → **DISABLED**
-- DailyFinalizer (06:00 UTC) → **DISABLED**
-- DailyFinalizerEvening (18:00 UTC) → **DISABLED**
-- MarketObserverSchedule (every 60 min) → **DISABLED**
+- HourlyDiscovery (every 1h) → **ENABLED** — 24 invocations/day, 0 errors
+- DailyFinalizer (06:00 UTC) → **ENABLED** — firing as scheduled
+- DailyFinalizerEvening (18:00 UTC) → **ENABLED** — firing as scheduled
+- MarketObserverSchedule (every 60 min) → **ENABLED** — 24 invocations/day
 
-**What's still deployed**: All Lambda functions, DynamoDB table, S3 buckets, Lambdas can be manually invoked.
+**Health (last 2 days as of 2026-07-14)**:
+- Collector: ~131 invocations/day, avg 6.2s duration, 2-3 errors/day (~2% — individual subnet timeouts, self-healing)
+- Finalizer: 2 invocations/day (correct)
+- Rankings: 129 subnets, APY range 0.0%–2344.8%, served live via CloudFront
+- Per-subnet schedules: 10+ `tao-subnet-*` schedules active in EventBridge Scheduler (self-perpetuating)
 
-**To resume**: See `kb/runbook-pipeline-pause-resume.md` for step-by-step instructions.
+**Previous pause context**: A 3-day invocation spike (June 18-21) caused by Discovery re-scheduling race condition pushed GB-seconds to 450K/400K (13% over free tier). Root cause fixed in commit `d023f63`. Pipeline paused June 28, re-enabled after July free tier reset. See `kb/runbook-pipeline-pause-resume.md` for full root cause analysis and pause/resume SOP.
 
-**Why this happened**: A 3-day invocation spike (June 18-21) caused by Discovery re-scheduling race condition pushed GB-seconds to 450K/400K (13% over free tier). Steady state is 32K GB-s/month (8%). See runbook for root cause analysis.
-
-### Deployment: COMPLETE ✅ (2026-05-17, paused 2026-06-28)
+### Deployment: COMPLETE ✅ (2026-05-17, re-enabled ~2026-07-01)
 
 ### Architecture Decision 18: Independent Subnet Refresh (FULLY IMPLEMENTED)
 - All phases complete: self-scheduling loops, Discovery Lambda, Aggregator invocation, documentation overhaul
@@ -307,13 +309,13 @@ lambda/src/
 5. **Static repo mappings rot fast.** 38-56% of community-maintained Bittensor repo links are dead within months. Always validate URLs on use.
 
 #### Current Production State:
-- Pipeline: **PAUSED** (2026-06-29). See `kb/runbook-pipeline-pause-resume.md` for full details and re-enable instructions.
-- Last data: 2026-06-29 06:00 UTC (129 subnets, rankings valid)
-- Rankings: static at https://dkfh19zkgqq18.cloudfront.net (data frozen at pause date)
-- All Lambdas deployed, can be invoked manually
-- Steady-state cost was 8% of free tier; spike (June 18-21) caused 13% overage
-- Resume target: July 1 (free tier resets monthly)
-- Tests: 264 passing
+- Pipeline: **RUNNING** ✅ (re-enabled ~2026-07-01 after free tier reset)
+- Data: fresh daily — 129 subnets collected, rankings regenerated twice daily
+- Rankings: live at https://dkfh19zkgqq18.cloudfront.net (continuously updated)
+- Collector: ~131 invocations/day, avg 6.2s, 2-3 failures/day (self-healing via Discovery)
+- Market Observer: 24 invocations/day (hourly price + pool_tao cache)
+- Steady-state cost: ~8% of Lambda free tier (32K GB-s/month)
+- Tests: 279 passing
 - Tech debt: fully resolved (June 17 session)
 
 #### Pending Tasks (next session):
@@ -345,7 +347,7 @@ lambda/src/
 # If setting up fresh: /opt/homebrew/bin/python3.12 -m venv .venv
 
 source .venv/bin/activate
-.venv/bin/pytest tests/ -v          # All 264 tests
+.venv/bin/pytest tests/ -v          # All 279 tests
 .venv/bin/pytest tests/properties/  # Property tests only
 .venv/bin/pytest tests/unit/        # Unit tests only
 .venv/bin/pytest tests/integration/ # E2E integration
