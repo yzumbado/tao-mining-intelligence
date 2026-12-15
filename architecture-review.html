@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAO Mining Intelligence | Architecture and Risk Review</title>
+<style>
+  :root {
+    --bg: #07111f;
+    --panel: #0d1b2d;
+    --panel-2: #11243a;
+    --ink: #e8f0fb;
+    --muted: #9aacc4;
+    --line: #24405d;
+    --cyan: #49d3c5;
+    --blue: #69a7ff;
+    --green: #62d98b;
+    --amber: #ffc66d;
+    --red: #ff7c86;
+    --purple: #b89cff;
+    --shadow: 0 18px 50px rgba(0,0,0,.28);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(73,211,197,.12), transparent 32rem),
+      radial-gradient(circle at 92% 8%, rgba(105,167,255,.12), transparent 34rem),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 28px 80px; }
+  header {
+    padding: 56px 0 34px;
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    color: var(--cyan);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  h1 { font-size: clamp(32px, 5vw, 56px); line-height: 1.06; margin: 12px 0 18px; letter-spacing: -.035em; }
+  h2 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -.02em; }
+  h3 { font-size: 18px; margin: 0 0 10px; }
+  p { margin: 8px 0 14px; }
+  .sub { max-width: 850px; color: var(--muted); font-size: 17px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); background: rgba(13,27,45,.8);
+    border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+  }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+  .pill.red::before { background: var(--red); }
+  .pill.green::before { background: var(--green); }
+  .pill.amber::before { background: var(--amber); }
+  .pill.purple::before { background: var(--purple); }
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(7,17,31,.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; gap: 20px; overflow-x: auto; padding-top: 13px; padding-bottom: 13px; }
+  nav a { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  nav a:hover { color: var(--ink); text-decoration: none; }
+  section { padding-top: 52px; }
+  .section-head { display: flex; justify-content: space-between; gap: 20px; align-items: end; margin-bottom: 22px; }
+  .section-head p { color: var(--muted); max-width: 700px; margin: 0; }
+  .grid { display: grid; gap: 16px; }
+  .g4 { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .g2 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .card {
+    background: linear-gradient(145deg, rgba(17,36,58,.95), rgba(13,27,45,.95));
+    border: 1px solid var(--line); border-radius: 18px; padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .card.flat { box-shadow: none; }
+  .card h3 { display: flex; align-items: center; gap: 9px; }
+  .metric { font-size: 34px; font-weight: 850; letter-spacing: -.035em; line-height: 1.1; }
+  .label { color: var(--muted); font-size: 12px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+  .small { color: var(--muted); font-size: 13px; }
+  .red { color: var(--red); } .green { color: var(--green); }
+  .amber { color: var(--amber); } .cyan { color: var(--cyan); }
+  .blue { color: var(--blue); } .purple { color: var(--purple); }
+  .callout {
+    border-left: 4px solid var(--amber); background: rgba(255,198,109,.08);
+    border-radius: 10px; padding: 16px 18px; margin: 18px 0;
+  }
+  .callout.redline { border-left-color: var(--red); background: rgba(255,124,134,.08); }
+  .callout.greenline { border-left-color: var(--green); background: rgba(98,217,139,.08); }
+  .callout.blueline { border-left-color: var(--blue); background: rgba(105,167,255,.08); }
+  .flow {
+    display: grid;
+    grid-template-columns: minmax(150px,1fr) 42px minmax(175px,1.1fr) 42px minmax(175px,1.1fr) 42px minmax(150px,1fr);
+    gap: 8px; align-items: stretch;
+  }
+  .node {
+    position: relative; border: 1px solid var(--line); border-radius: 15px;
+    background: var(--panel-2); padding: 16px; min-height: 124px;
+  }
+  .node h3 { font-size: 15px; }
+  .node ul { margin: 8px 0 0; padding-left: 17px; color: var(--muted); font-size: 12px; }
+  .node li { margin: 4px 0; }
+  .node .tag { display: inline-block; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; font-weight: 850; margin-bottom: 8px; }
+  .node.trigger { border-color: rgba(184,156,255,.55); }
+  .node.compute { border-color: rgba(105,167,255,.55); }
+  .node.data { border-color: rgba(73,211,197,.55); }
+  .node.output { border-color: rgba(98,217,139,.55); }
+  .arrow { display: grid; place-items: center; color: var(--cyan); font-size: 26px; }
+  .arrow small { display: block; color: var(--muted); font-size: 9px; text-align: center; line-height: 1.2; }
+  .badge {
+    display: inline-block; border-radius: 6px; padding: 2px 7px; font-size: 10px;
+    font-weight: 850; letter-spacing: .03em; text-transform: uppercase;
+    background: rgba(105,167,255,.13); color: var(--blue); border: 1px solid rgba(105,167,255,.3);
+  }
+  .badge.redbg { background: rgba(255,124,134,.12); color: var(--red); border-color: rgba(255,124,134,.35); }
+  .badge.greenbg { background: rgba(98,217,139,.12); color: var(--green); border-color: rgba(98,217,139,.35); }
+  .badge.amberbg { background: rgba(255,198,109,.12); color: var(--amber); border-color: rgba(255,198,109,.35); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; margin: 16px 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .loops { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-top: 12px; }
+  .loop { border: 1px dashed var(--line); border-radius: 13px; padding: 14px; background: rgba(13,27,45,.55); }
+  .loop h4 { margin: 0 0 5px; font-size: 13px; }
+  .loop p { margin: 0; color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 11px 12px; border-bottom: 1px solid var(--line); }
+  td { padding: 12px; border-bottom: 1px solid rgba(36,64,93,.55); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: rgba(13,27,45,.65); }
+  .num { font-variant-numeric: tabular-nums; font-weight: 750; }
+  .bars { display: grid; gap: 13px; }
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 95px; gap: 12px; align-items: center; font-size: 12px; }
+  .bar { height: 11px; border-radius: 999px; background: #19314b; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--blue)); }
+  .bar > i.amberbar { background: linear-gradient(90deg, var(--amber), #ff9f68); }
+  .bar > i.redbar { background: linear-gradient(90deg, var(--red), #ff9f68); }
+  .confidence { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 12px; }
+  .confidence::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .high { color: var(--green); } .medium { color: var(--amber); } .low { color: var(--red); }
+  .pending { color: var(--purple); }
+  details { border: 1px solid var(--line); border-radius: 13px; padding: 13px 16px; background: rgba(13,27,45,.55); margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 750; }
+  details p, details ul { color: var(--muted); font-size: 13px; }
+  .checklist { list-style: none; padding: 0; margin: 0; }
+  .checklist li { padding: 9px 0 9px 29px; position: relative; border-bottom: 1px solid rgba(36,64,93,.45); }
+  .checklist li::before { content: ""; position: absolute; left: 3px; top: 14px; width: 13px; height: 13px; border: 2px solid var(--cyan); border-radius: 4px; }
+  .checklist li:last-child { border-bottom: 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; color: #c8e5ff; background: rgba(105,167,255,.08); padding: 2px 5px; border-radius: 5px; }
+  pre { background: #081525; border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-x: auto; color: #c8e5ff; font-size: 12px; }
+  .footer { margin-top: 60px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; font-family: inherit; font-size: 11px; }
+  @media (max-width: 980px) {
+    .g4 { grid-template-columns: repeat(2,1fr); }
+    .g3, .g2 { grid-template-columns: 1fr; }
+    .flow { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); min-height: 30px; }
+    .loops { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .g4 { grid-template-columns: 1fr; }
+    .bar-row { grid-template-columns: 105px 1fr 70px; }
+    .wrap { padding-left: 18px; padding-right: 18px; }
+  }
+  @media print {
+    body { background: white; color: #152233; }
+    nav { display: none; }
+    .card, .node, .table-wrap, details { box-shadow: none; background: white; }
+    .wrap { max-width: none; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Architecture Review · Workstream Decision Document</div>
+    <h1>TAO Mining Intelligence</h1>
+    <p class="sub">A visual review of the running architecture, the failure modes that made the data untrustworthy, the guardrails being added, and where your review should focus before deployment.</p>
+    <div class="meta">
+      <span class="pill red">Production data degraded</span>
+      <span class="pill">Local remediation, not deployed</span>
+      <span class="pill green">312 tests passing</span>
+      <span class="pill amber">S3 retention decision required</span>
+      <span class="pill purple">Owner-concentration pending deploy</span>
+    </div>
+  </div>
+</header>
+<nav>
+  <div class="wrap">
+    <a href="#summary">Summary</a>
+    <a href="#current">Current architecture</a>
+    <a href="#changes">Changes</a>
+    <a href="#target">Target architecture</a>
+    <a href="#risks">Risk review</a>
+    <a href="#costs">Cost model</a>
+    <a href="#tests">Test strategy</a>
+    <a href="#go">Go / no-go</a>
+  </div>
+</nav>
+
+<main class="wrap">
+<section id="summary">
+  <div class="section-head">
+    <div>
+      <h2>Executive read</h2>
+      <p>The system is not down. It is running every day with empty economic inputs. The bigger risk is not steady-state cost, it is an unobserved failure loop that can multiply invocations.</p>
+    </div>
+  </div>
+  <div class="grid g4">
+    <div class="card">
+      <div class="label">Live economic fields</div>
+      <div class="metric red">0 / 138</div>
+      <p class="small">Subnets have nonzero Alpha price, pool liquidity, yield, APY, or registration cost.</p>
+    </div>
+    <div class="card">
+      <div class="label">Deployed code</div>
+      <div class="metric">Jul 1</div>
+      <p class="small">Production is at commit <code>939866e</code>. Owner-concentration and all remediation are local only.</p>
+    </div>
+    <div class="card">
+      <div class="label">Current Lambda forecast</div>
+      <div class="metric green">18.6%</div>
+      <p class="small">74,311 of 400,000 GB-seconds. The account baseline is about $0.30 to $0.40/month, not $0.</p>
+    </div>
+    <div class="card">
+      <div class="label">Test confidence</div>
+      <div class="metric amber">Amber</div>
+      <p class="small">High for code and CDK shape. Medium until deployment and one live cycle prove the fix.</p>
+    </div>
+  </div>
+  <div class="callout redline">
+    <strong>Primary finding:</strong> the chain now returns <code>scale_info</code> wrapper objects. The deployed collector calls <code>int(wrapper)</code>, catches the TypeError, and skips the snapshot write. Downstream stages then see missing price, pool, and registration-cost data and compute zeros. Finalizer detected the zeros but only wrote a warning log. No email was sent.
+  </div>
+  <div class="callout blueline">
+    <strong>Design response:</strong> make failure loud, make retries bounded, and make every Lambda subject to an atomic daily invocation budget. The target architecture has a modeled ceiling of <strong>351,900 GB-seconds/month</strong>, below the 400,000 free allowance, even if every invocation times out.
+  </div>
+</section>
+
+<section id="current">
+  <div class="section-head">
+    <div>
+      <h2>Current architecture</h2>
+      <p>Solid lines are the collection path. Dashed cards are independent loops. Red labels mark the two failure amplifiers and the silent data break.</p>
+    </div>
+    <span class="badge redbg">As deployed</span>
+  </div>
+  <div class="card flat">
+    <div class="flow">
+      <div class="node trigger">
+        <span class="tag purple">Triggers</span>
+        <h3>EventBridge + Scheduler</h3>
+        <ul>
+          <li>Discovery every hour</li>
+          <li>Finalizer at 06:00 and 18:00 UTC</li>
+          <li>Market Observer hourly</li>
+          <li>138 one-time subnet schedules</li>
+        </ul>
+        <p><span class="badge redbg">RetryPolicy: 185</span></p>
+      </div>
+      <div class="arrow">→<small>seed</small></div>
+      <div class="node compute">
+        <span class="tag blue">Compute</span>
+        <h3>Collector → Processor</h3>
+        <ul>
+          <li>Collector: 1 GB, 90s, concurrency 2</li>
+          <li>Processor: 512 MB, 15 min</li>
+          <li>SQS queue with 3 receives</li>
+          <li>Processor schedules next collection</li>
+        </ul>
+        <p><span class="badge redbg">int(scale_info) fails</span></p>
+      </div>
+      <div class="arrow">→<small>write</small></div>
+      <div class="node data">
+        <span class="tag cyan">State + storage</span>
+        <h3>S3 + DynamoDB</h3>
+        <ul>
+          <li>Raw metagraph and supplementary snapshots</li>
+          <li>Derived metrics and profiles</li>
+          <li>Market cache and 30-day history</li>
+          <li>FSM state and active subnets</li>
+        </ul>
+        <p><span class="badge amberbg">Raw never expires</span></p>
+      </div>
+      <div class="arrow">→<small>publish</small></div>
+      <div class="node output">
+        <span class="tag green">Output</span>
+        <h3>Finalizer + CloudFront</h3>
+        <ul>
+          <li>Rankings and briefing</li>
+          <li>Staking rankings</li>
+          <li>HTML dashboard</li>
+          <li>Conformance warnings</li>
+        </ul>
+        <p><span class="badge redbg">Warnings do not notify</span></p>
+      </div>
+    </div>
+    <div class="loops">
+      <div class="loop">
+        <h4>Market Observer</h4>
+        <p>Hourly chain reads. Intended to write cache and history. Currently produces no usable history. Its alarm measures Lambda errors, not empty results.</p>
+      </div>
+      <div class="loop">
+        <h4>Researcher</h4>
+        <p>Discovery schedules stale subnet research. Runs 126 times/day versus roughly 20/day expected. Cost is small, cause is still open.</p>
+      </div>
+      <div class="loop">
+        <h4>Strategizer</h4>
+        <p>Deployed but has no trigger and no invocations. Stage 3 is not active.</p>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--purple)"></i>Trigger</span>
+      <span><i class="dot" style="background:var(--blue)"></i>Compute</span>
+      <span><i class="dot" style="background:var(--cyan)"></i>Data</span>
+      <span><i class="dot" style="background:var(--green)"></i>Output</span>
+      <span><i class="dot" style="background:var(--red)"></i>Failure or amplification point</span>
+    </div>
+  </div>
+</section>
+
+<section id="changes">
+  <div class="section-head">
+    <div>
+      <h2>What is changing</h2>
+      <p>Each change addresses a specific failure mode. The goal is not to make the pipeline more complex, it is to make failure bounded and visible.</p>
+    </div>
+    <span class="badge">Local working tree</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Area</th><th>Before</th><th>After</th><th>Risk addressed</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Chain values</strong><br><code>chain_values.py</code></td><td><code>int(wrapper)</code> throws and the exception is swallowed.</td><td><code>to_int()</code> unwraps <code>.value</code> and has direct and integration tests.</td><td>Silent zero Alpha, pool, registration cost, and Market Observer data.</td></tr>
+        <tr><td><strong>Execution budgets</strong><br><code>execution_budget.py</code></td><td>No ceiling on daily invocations. Concurrency does not cap total work.</td><td>Atomic per-day counters. Every handler fails closed if the guard cannot be applied.</td><td>Retry storms and runaway schedules.</td></tr>
+        <tr><td><strong>Retries</strong></td><td>Scheduler targets use 185 retries over 24h. Lambda async retries also use defaults.</td><td>Scheduler and Lambda async retry counts are explicitly zero.</td><td>Multiplicative invocation amplification.</td></tr>
+        <tr><td><strong>Failure cooldown</strong><br><code>collection_attempt_at</code></td><td>A failed collection can be re-seeded by Discovery every hour.</td><td>Discovery treats a recent attempt as fresh, even when no data was written.</td><td>Hourly failure loops.</td></tr>
+        <tr><td><strong>Timeouts + concurrency</strong></td><td>Collector 90s, Processor 15 min, Finalizer 5 min, concurrency 2.</td><td>Collector 30s and concurrency 10. Processor 15s (cap 400/day). Finalizer 120s. Researcher 30s.</td><td>Excess duration per call and self-throttling.</td></tr>
+        <tr><td><strong>Observability</strong></td><td>Only staleness emails. Market Observer alarm measures Lambda errors. Conformance findings only log.</td><td>All 10 alarms notify SNS. Market Observer alarms on observed-subnet count. Budget emails added. Anomaly threshold lowered by script, not CDK.</td><td>Silent data loss and unnoticed account spend.</td></tr>
+        <tr><td><strong>Storage + tags</strong></td><td>Raw data never expires. No project cost tag.</td><td>Raw 90d, derived metrics 180d, TTL on counters, Project tag.</td><td>Unbounded storage and account-level cost confusion.</td></tr>
+        <tr><td><strong>Owner-concentration</strong></td><td>SN95 can rank first while the owner captures all miner emission.</td><td>New <code>owner_concentration</code> field and 13 tests, still awaiting deployment.</td><td>Misleading mining decisions.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="target">
+  <div class="section-head">
+    <div>
+      <h2>Target architecture</h2>
+      <p>Every handler starts with a budget gate. The scheduler has no retry amplifier. Chain quantities are normalized before storage. Failure is detected by data health, not just Lambda errors.</p>
+    </div>
+    <span class="badge greenbg">Proposed</span>
+  </div>
+  <div class="grid g3">
+    <div class="card">
+      <span class="badge greenbg">Gate 1 · Daily budget</span>
+      <h3 style="margin-top:12px">Atomic DynamoDB counter</h3>
+      <p class="small">Each component has a daily cap. The counter uses a conditional update and a 48-hour TTL. If the guard fails, execution is skipped.</p>
+      <p class="small"><strong>Review focus:</strong> exhaustion returns a successful response, which also removes an SQS message. The next daily cycle is the recovery path.</p>
+    </div>
+    <div class="card">
+      <span class="badge greenbg">Gate 2 · Failure cooldown</span>
+      <h3 style="margin-top:12px">Attempt timestamp</h3>
+      <p class="small">The collector writes <code>collection_attempt_at</code> before chain I/O. Discovery treats it as a freshness signal.</p>
+      <p class="small"><strong>Review focus:</strong> this prevents hourly retry storms but can delay a failed subnet until the next staleness window.</p>
+    </div>
+    <div class="card">
+      <span class="badge greenbg">Gate 3 · Data health</span>
+      <h3 style="margin-top:12px">Observed-subnet alarm</h3>
+      <p class="small">Market Observer publishes its successful observation count. Two periods below one, or missing data, sends email. Zero-output runs now raise an error.</p>
+      <p class="small"><strong>Review focus:</strong> this catches successful-but-empty runs that Lambda Errors cannot see.</p>
+    </div>
+  </div>
+  <div class="callout greenline">
+    <strong>Invariant:</strong> a new Lambda or a new schedule must not bypass the budget guard. The limit table is code-reviewed in <code>execution_budget.py</code>, not editable through DynamoDB thresholds. This is intentional: runtime configuration must not silently raise the cost ceiling.
+  </div>
+</section>
+
+<section id="risks">
+  <div class="section-head">
+    <div>
+      <h2>Risk review</h2>
+      <p>These are the decisions and failure modes that deserve your attention before a production deploy.</p>
+    </div>
+  </div>
+  <div class="grid g2">
+    <details open>
+      <summary><span class="low">High impact</span> · S3 lifecycle deletes historical data</summary>
+      <p>Deploying the CDK change makes raw objects older than 90 days and derived metrics older than 180 days eligible for deletion. This is immediate and irreversible. Decide whether to export first or shorten the retention.</p>
+    </details>
+    <details>
+      <summary><span class="medium">Medium</span> · Fail-closed guard can stop collection</summary>
+      <p>If DynamoDB budget updates fail, all handlers skip execution. This protects cost but can create a data outage. The staleness alarm and 48-hour TTL limit the blast radius. Know how to disable the guard with a code deploy, not an ad-hoc DynamoDB edit.</p>
+    </details>
+    <details>
+      <summary><span class="medium">Medium</span> · Shorter collector timeout can increase failures</summary>
+      <p>Collector average is about 14 seconds, but the tail matters. A 30-second cap may turn slow collections into failures. They will wait for the cooldown before retrying. If 30s is too aggressive, adjust it and recompute the daily cap; do not change timeout and cap independently.</p>
+    </details>
+    <details>
+      <summary><span class="medium">Medium</span> · Budget exhaustion silently skips work</summary>
+      <p>The guard returns a successful response. That is deliberate to prevent retries, but it means an SQS message is considered handled. Caps are sized above normal load. A budget exhaustion should still be visible in logs and followed by staleness checks.</p>
+    </details>
+    <details>
+      <summary><span class="medium">Medium</span> · Account-level free tier is shared</summary>
+      <p>The 351,900 GB-second bound covers this pipeline only. Other workloads consume the same account-wide allowance. AiDevDayStack teardown must be verified, and the Project cost tag must be activated in Billing if you want filtered reports.</p>
+    </details>
+    <details>
+      <summary><span class="low">High impact for future stages</span> · Mining compute is not free-tier eligible</summary>
+      <p>AWS Free Tier terms prohibit using free-tier offers to mine cryptocurrency. This intelligence pipeline is not mining compute, but Stage 6 miners must run on paid resources.</p>
+    </details>
+    <details>
+      <summary><span class="low">Low cost, unresolved</span> · Researcher runs 126 times/day</summary>
+      <p>Expected cadence is roughly 20/day. The 200/day cap bounds cost at about 45,000 GB-seconds/month, but the scheduling cause is still unknown. Investigate before Stage 3 depends on research freshness.</p>
+    </details>
+    <details>
+      <summary><span class="low">Low cost, cleanup pending</span> · ECR and baseline storage</summary>
+      <p>ECR has 56 image references. Old images and S3 request/storage costs keep a $0.30-$0.40 baseline. Clean images only after identifying which digests are safe to remove.</p>
+    </details>
+  </div>
+</section>
+
+<section id="costs">
+  <div class="section-head">
+    <div>
+      <h2>Cost model and free-tier headroom</h2>
+      <p>Measured usage is far below the bound. The bound is the safety case for failure scenarios, not the expected bill.</p>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Observed and forecast usage</h3>
+      <div class="bars">
+        <div class="bar-row"><span>Current Lambda forecast</span><div class="bar"><i style="width:18.6%"></i></div><span class="num">74K / 400K</span></div>
+        <div class="bar-row"><span>30-day actual</span><div class="bar"><i style="width:19.3%"></i></div><span class="num">77K / 400K</span></div>
+        <div class="bar-row"><span>SQS forecast</span><div class="bar"><i class="amberbar" style="width:29.2%"></i></div><span class="num">292K / 1M</span></div>
+        <div class="bar-row"><span>CloudWatch alarms</span><div class="bar"><i class="amberbar" style="width:96.2%"></i></div><span class="num">9.62 / 10</span></div>
+        <div class="bar-row"><span>Scheduler invocations</span><div class="bar"><i style="width:1%"></i></div><span class="num">4.6K / 14M</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Worst-case bound after changes</h3>
+      <p class="small">Sum of daily cap × timeout × memory × 30 days. It assumes every invocation times out.</p>
+      <div class="bars">
+        <div class="bar-row"><span>Collector</span><div class="bar"><i class="redbar" style="width:45%"></i></div><span class="num">180K</span></div>
+        <div class="bar-row"><span>Processor</span><div class="bar"><i class="redbar" style="width:22.5%"></i></div><span class="num">90K</span></div>
+        <div class="bar-row"><span>Researcher</span><div class="bar"><i class="amberbar" style="width:11.25%"></i></div><span class="num">45K</span></div>
+        <div class="bar-row"><span>Market Observer</span><div class="bar"><i class="amberbar" style="width:5.4%"></i></div><span class="num">21.6K</span></div>
+        <div class="bar-row"><span>Discovery</span><div class="bar"><i style="width:2.7%"></i></div><span class="num">10.8K</span></div>
+        <div class="bar-row"><span>Finalizer + Strategizer</span><div class="bar"><i style="width:1.1%"></i></div><span class="num">4.5K</span></div>
+      </div>
+      <p class="small">Total: <strong class="amber">351,900 / 400,000 GB-s</strong>. Remaining headroom: 48,100.</p>
+    </div>
+  </div>
+  <div class="callout">
+    <strong>Not literally $0.</strong> S3, DynamoDB, and ECR currently cost about $0.30-$0.40/month. The target is a bounded Lambda bill, low baseline spend, and alerts before surprises. A separate account is the only strict account-wide free-tier isolation.
+  </div>
+</section>
+
+<section id="tests">
+  <div class="section-head">
+    <div>
+      <h2>Test confidence and strategy</h2>
+      <p>312 tests across 34 files. The suite proves structure, invariants, and CDK shape. It does not yet prove post-deploy AWS behavior.</p>
+    </div>
+    <span class="badge greenbg">312 passing</span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Layer</th><th>Count</th><th>What it proves</th><th>Confidence</th><th>Remaining gap</th></tr></thead>
+      <tbody>
+        <tr><td>Unit</td><td class="num">140</td><td>Handler helpers, state transitions, ScaleType conversion, budget counters, retry policies, failure cooldowns.</td><td><span class="confidence high">High</span></td><td>AWS service integration and real chain payloads.</td></tr>
+        <tr><td>Property</td><td class="num">145</td><td>Bounds, monotonicity, schema compliance, metric invariants across 17 Hypothesis files.</td><td><span class="confidence high">High</span></td><td>Properties do not prove external value correctness.</td></tr>
+        <tr><td>Integration</td><td class="num">6</td><td>Processor-to-Finalizer contracts and end-to-end pipeline with moto.</td><td><span class="confidence medium">Medium-high</span></td><td>No real S3, DynamoDB, EventBridge, or Lambda service behavior.</td></tr>
+        <tr><td>CDK assertions</td><td class="num">21</td><td>Timeouts, concurrency, zero-retry resources, TTL, lifecycle, budget notifications, 10 alarms, no CDK-managed anomaly monitor, tags.</td><td><span class="confidence high">High</span></td><td>No CloudFormation deployment or rollback validation.</td></tr>
+        <tr><td>Live chain probes</td><td class="num">Manual</td><td>Confirmed ScaleType wrappers and the exact <code>.value</code> extraction for SN1 and SN95.</td><td><span class="confidence medium">Medium-high</span></td><td>Does not prove the full deployed pipeline.</td></tr>
+        <tr><td>Post-deploy AWS cycle</td><td class="num">Pending</td><td>Will prove data recovery, alarm behavior, budgets, and actual usage.</td><td><span class="confidence pending">Pending</span></td><td>Must happen before calling the remediation complete.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card">
+      <h3>Pre-deploy gate</h3>
+      <ul class="checklist">
+        <li>Run <code>pytest tests/ -q</code> and require 312 passing.</li>
+        <li>Review <code>cdk diff</code>. Confirm only intended resource changes.</li>
+        <li>Confirm AiDevDayStack teardown verification output.</li>
+        <li>Decide raw retention and export any data older than 90 days.</li>
+        <li>Confirm budget email recipients. Run tighten_anomaly_alerts.sh (one monitor per account is allowed).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Post-deploy acceptance</h3>
+      <ul class="checklist">
+        <li>Invoke collector for SN1 and SN95, then verify stored snapshots contain nonzero Alpha and pool values.</li>
+        <li>Run Finalizer once and verify rankings, staking rankings, and <code>owner_concentration</code>.</li>
+        <li>Confirm no <code>scale_info</code> warnings in the following 24 hours.</li>
+        <li>Verify Market Observer writes history and no new alarms fire.</li>
+        <li>After 7 days, rerun cost and Free Tier audits and compare against the model.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout blueline">
+    <strong>Manual finalizer note:</strong> the Finalizer daily cap is 2. The two scheduled runs consume it on a normal day. An additional manual run may be intentionally skipped with <code>budget_exhausted</code>. That is a control, not a failure.
+  </div>
+</section>
+
+<section id="go">
+  <div class="section-head">
+    <div>
+      <h2>Go / no-go review</h2>
+      <p>The recommendation is conditional go, after the teardown is verified and the retention decision is explicit.</p>
+    </div>
+    <span class="badge amberbg">Conditional go</span>
+  </div>
+  <div class="grid g3">
+    <div class="card">
+      <span class="badge redbg">Blocker 1</span>
+      <h3 style="margin-top:12px">Finish teardown verification</h3>
+      <p class="small">AiDevDayStack deletion was started, but the final verification output has not been reviewed. Do not claim the account is TAO-only until stack, buckets, logs, and CloudFront are confirmed gone.</p>
+    </div>
+    <div class="card">
+      <span class="badge amberbg">Decision 2</span>
+      <h3 style="margin-top:12px">Approve data retention</h3>
+      <p class="small">Raw 90 days and derived metrics 180 days, or export first. This is the only change in the plan that intentionally destroys existing pipeline data.</p>
+    </div>
+    <div class="card">
+      <span class="badge">Decision 3</span>
+      <h3 style="margin-top:12px">Choose alert mode</h3>
+      <p class="small">Recommended first deploy: budget alerts, a tighter anomaly threshold, and the bounded execution design. Add automatic pause later only if you want the pipeline to stop itself at a spend threshold.</p>
+    </div>
+  </div>
+  <div class="callout greenline">
+    <strong>Review focus in one sentence:</strong> verify the four boundaries: the chain value is unwrapped, the invocation budget is atomic and fail-closed, Scheduler and Lambda cannot retry, and the alarms detect empty data rather than only thrown errors.
+  </div>
+</section>
+
+<div class="footer">
+  Generated for the local remediation review on 2026-12-13. Source of truth: repository working tree, CloudWatch/Cost Explorer/Free Tier audits, and live chain probes. Production remains on 2026-07-01 code until a reviewed deployment.
+</div>
+</main>
+</body>
+</html>

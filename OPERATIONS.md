@@ -90,9 +90,12 @@ aws lambda list-functions --profile tao --region us-east-1 \
 
 # Expected:
 # tao-discovery          (60s timeout)
-# tao-subnet-collector   (90s timeout, 1024MB)
-# tao-processor          (900s timeout)
-# tao-finalizer          (300s timeout)
+# tao-subnet-collector   (30s timeout, 1024MB)
+# tao-processor          (15s timeout)
+# tao-finalizer          (120s timeout)
+# tao-researcher         (30s timeout)
+# tao-market-observer    (120s timeout)
+# tao-strategizer        (60s timeout, no trigger)
 ```
 
 ```bash
@@ -153,19 +156,24 @@ aws lambda invoke --profile tao --region us-east-1 \
 
 ```
 tao-discovery (discovers active subnets, checks staleness)
-    → creates one-time EventBridge schedule per subnet
-        → tao-subnet-collector (collects metagraph for one subnet)
-            → stores raw snapshot to S3
+    → creates one-time EventBridge schedule per subnet (zero retries)
+        → tao-subnet-collector (collects one subnet, 30s cap)
+            → records collection_attempt_at
+            → stores raw snapshots to S3
             → sends message to tao-process-subnet queue
-                → tao-processor (computes metrics)
+                → tao-processor (computes metrics, 15s cap)
                     → stores derived metrics to S3
                     → writes profiles to DynamoDB
-                    → invokes tao-finalizer (async)
-                    → creates next one-time schedule (now + tempo)
+                    → creates next one-time schedule (+24h ±10 min)
                         → loop continues indefinitely
-                            → tao-finalizer (recomputes rankings from all profiles)
-                                → generates rankings + briefing + HTML site
-                                → uploads to site bucket → CloudFront
+
+tao-finalizer (EventBridge, 06:00 + 18:00 UTC, 120s cap)
+    → reads derived metrics from S3
+    → generates rankings + briefing + HTML site
+    → uploads to site bucket → CloudFront
+
+Every Lambda starts with an atomic daily invocation budget check and fails
+closed if the counter cannot be read. See `src/execution_budget.py`.
 ```
 
 After the first Discovery invocation, subnets become self-scheduling. Each subnet creates its own next schedule after processing. Discovery only re-seeds subnets that stop self-scheduling.
@@ -174,16 +182,16 @@ After the first Discovery invocation, subnets become self-scheduling. Each subne
 
 ```bash
 # Watch Discovery logs
-aws logs tail /aws/lambda/tao-discovery --profile tao --region us-east-1 --follow
+aws logs tail TaoPipeline-DiscoveryLogs3D5197B7-mOa7CLhtd4yS --profile tao --region us-east-1 --follow
 
 # Watch collector logs (high volume — one invocation per subnet)
-aws logs tail /aws/lambda/tao-subnet-collector --profile tao --region us-east-1 --follow
+aws logs tail TaoPipeline-SubnetCollectorLogsB887CE49-ik3z09VrOeW7 --profile tao --region us-east-1 --follow
 
 # Watch processor logs
-aws logs tail /aws/lambda/tao-processor --profile tao --region us-east-1 --follow
+aws logs tail TaoPipeline-ProcessorLogs811939FE-nu3mqrgicJMk --profile tao --region us-east-1 --follow
 
 # Watch finalizer logs
-aws logs tail /aws/lambda/tao-finalizer --profile tao --region us-east-1 --follow
+aws logs tail TaoPipeline-FinalizerLogsE140009E-rAE2Bcqp5L1f --profile tao --region us-east-1 --follow
 
 # Check active EventBridge schedules (self-scheduling loops)
 aws scheduler list-schedules --profile tao --region us-east-1 \
@@ -235,7 +243,7 @@ aws s3api head-object --profile tao --region us-east-1 \
 
 # 5. Recent Discovery Lambda invocations (should be hourly)
 aws logs filter-log-events --profile tao --region us-east-1 \
-  --log-group-name /aws/lambda/tao-discovery \
+  --log-group-name TaoPipeline-DiscoveryLogs3D5197B7-mOa7CLhtd4yS \
   --start-time $(date -v-6H +%s000) \
   --filter-pattern "subnets_seeded" \
   --query "events[].message" --output text | tail -5
@@ -272,7 +280,7 @@ The pipeline is **fully autonomous**. No manual intervention needed.
 3. Check Processor logs for the subnet — the schedule creation may have failed:
    ```bash
    aws logs filter-log-events --profile tao --region us-east-1 \
-     --log-group-name /aws/lambda/tao-processor \
+     --log-group-name TaoPipeline-ProcessorLogs811939FE-nu3mqrgicJMk \
      --filter-pattern "netuid=<NETUID> schedule" \
      --start-time $(date -v-4H +%s000)
    ```
@@ -304,29 +312,49 @@ aws sqs start-message-move-task --profile tao --region us-east-1 \
 ### Lambda timeout
 
 - Discovery (60s): Chain query slow — check circuit breaker logs
-- SubnetCollector (90s): Single subnet metagraph fetch — usually 3-5s, check chain health
-- Processor (15min): Should complete in <30s per subnet — if timing out, check S3 read errors
-- Finalizer (5min): Site generation — check if DynamoDB scan is slow (many profiles)
+- SubnetCollector (30s): Single subnet metagraph fetch — measured average ~14s
+- Processor (15s): Measured average ~0.5s per subnet — check S3 read errors
+- Finalizer (120s): Site generation — measured average ~12s
+- Researcher (30s): GitHub fetches and parsing
+- Market Observer (120s): All-subnet chain query, measured average ~81s
 
 ### Pipeline not producing output
 
-1. Check Discovery is running: `aws logs tail /aws/lambda/tao-discovery --since 2h`
+1. Check Discovery is running: `aws logs tail TaoPipeline-DiscoveryLogs3D5197B7-mOa7CLhtd4yS --since 2h`
 2. Check schedules exist: `aws scheduler list-schedules --query "Schedules | length(@)"`
 3. Check processing queue: `aws sqs get-queue-attributes` on `tao-process-subnet`
-4. Check Finalizer invocations: `aws logs tail /aws/lambda/tao-finalizer --since 2h`
+4. Check Finalizer invocations: `aws logs tail TaoPipeline-FinalizerLogsE140009E-rAE2Bcqp5L1f --since 2h`
 
 ## Cost
 
-All resources are within AWS free tier:
-- Lambda: ~1000 invocations/day (free: 1M/month)
-- DynamoDB: ~500 writes/day (free: 25 WCU)
-- S3: ~50MB/month growth (free: 5GB)
-- SQS: ~500 messages/day (free: 1M/month)
-- EventBridge Scheduler: ~23K schedules/month ($0.02/month)
-- CloudFront: ~100 requests/day (free: 10M/month)
-- CloudWatch: 2 alarms (free: 10)
+Measured in the 2026-12-13 audit (account 651484323929):
 
-**Expected monthly cost: $0.00** (EventBridge Scheduler rounds to $0)
+- Lambda: ~77K GB-s/month in the last 30 days (free: 400K/month)
+- Lambda: ~10K requests/month (free: 1M/month)
+- SQS: forecast ~292K requests/month (free: 1M/month)
+- EventBridge Scheduler: ~4.5K invocations/month (free: 14M/month)
+- CloudWatch: 10 alarms, 5 custom metrics, <0.02 GB log ingestion/month
+- S3, DynamoDB, and ECR: about $0.30/month combined, not free
+- Account plan: PAID with $0 credits. Always-free limits still apply.
+
+Current account baseline is about $0.30-$0.40/month, not $0. The $1 budget
+notifies at 50% actual and 100% forecast. The execution-budget design bounds
+pipeline Lambda usage to 351,900 GB-s/month even under timeout storms.
+
+Do not assume the whole account is free: Free Tier usage is account-wide.
+AiDevDayStack was a separate project in the same account and is being removed.
+AWS Free Tier terms also prohibit using free-tier offers to mine cryptocurrency;
+this pipeline is intelligence gathering, not mining compute.
+
+### Cost audit scripts
+
+Run from your own terminal (the agent sandbox cannot read `~/.aws`):
+
+```bash
+AWS_PROFILE=tao bash scripts/aws_status_report.sh
+AWS_PROFILE=tao bash scripts/aws_cost_audit.sh
+AWS_PROFILE=tao bash scripts/aws_log_audit.sh
+```
 
 ## Key Configuration
 

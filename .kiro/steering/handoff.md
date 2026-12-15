@@ -31,7 +31,7 @@ An autonomous pipeline that continuously collects Bittensor subnet data, compute
 
 **Long-term vision**: A 7-stage autonomous TAO machine that discovers opportunities, researches requirements, builds mining agents, tests strategies, deploys on-chain, and self-optimizes. See `kb/product-vision-roadmap.md` for the full roadmap.
 
-**Current stage**: Stage 1 (COLLECT) is complete and autonomous. Stage 2 (RESEARCH) is deployed and running. Market Observer (high-frequency cache) is live. Next meaningful work: Stage 3 (STRATEGIZE).
+**Current stage**: Stage 1 (COLLECT) and Stage 2 (RESEARCH) are deployed. The ScaleType/zero-data bug and the cost guardrails were fixed and DEPLOYED on 2026-12-15 (312 tests). SN1 and SN95 were verified end to end with real values; the other subnets recover as each one's daily schedule fires, and rankings.json refreshes at the next Finalizer run. Next meaningful work after the 24-hour full-cycle check: Stage 3 (STRATEGIZE).
 
 **Stage summary** (see `kb/product-vision-roadmap.md` for full detail):
 ```
@@ -47,14 +47,14 @@ Stage 7: OPTIMIZE          — compare actual vs predicted, self-improve
 
 ## Bittensor in 60 Seconds
 
-Bittensor is a decentralized network where ~129 **subnets** compete for TAO tokens (like ETH for Ethereum). Each subnet is a marketplace for a specific AI task — computer vision, LLM inference, data storage, etc. Two roles:
+Bittensor is a decentralized network where ~138 **subnets** compete for TAO tokens (like ETH for Ethereum). Each subnet is a marketplace for a specific AI task — computer vision, LLM inference, data storage, etc. Two roles:
 
 - **Miners** provide work (GPU compute, AI inference) and earn TAO based on quality
 - **Validators** score miners' work and earn TAO for maintaining quality
 
 Each subnet has its own **alpha token** (like an LP token) that trades against TAO on an AMM pool. When you stake/mine on a subnet, you earn alpha which you convert to TAO.
 
-**Our pipeline answers**: "Which of the 129 subnets should I register on to earn the most TAO?" — considering yield, competition, risk, and liquidity. Think of it as a Bloomberg terminal for Bittensor mining opportunities.
+**Our pipeline answers**: "Which of the 138 subnets should I register on to earn the most TAO?" — considering yield, competition, risk, and liquidity. Think of it as a Bloomberg terminal for Bittensor mining opportunities.
 
 ## How the Output Is Used
 
@@ -80,16 +80,18 @@ The user (or Kiro agent) reads our `rankings.json` and makes decisions like:
 ```
 Discovery Lambda (hourly safety net)
     ├── Queries chain for active subnets
-    ├── Checks each subnet's collected_at/processed_at for staleness (>26h)
-    └── Creates EventBridge schedules for new/stale subnets
+    ├── Checks collected_at/processed_at/collection_attempt_at for staleness (>26h)
+    └── Creates EventBridge schedules for new/stale subnets (zero retries)
                 │
                 ▼
 EventBridge Scheduler (one-time, per subnet, self-perpetuating every 24h)
                 │
                 ▼
 SubnetCollector Lambda (one subnet per invocation, once per day)
+    ├── Records collection_attempt_at before chain I/O
     ├── Collects metagraph from Bittensor chain
     ├── Collects hyperparameters, alpha price, reg cost, delegate_take
+    ├── Unwraps scale_info storage values via src.chain_values.to_int
     ├── Validates (warn on quality issues, don't reject)
     ├── Stores raw snapshot to S3 (with collected_at, source_block)
     └── Sends SQS message → Processing Queue
@@ -101,13 +103,13 @@ Processor Lambda (one invocation per subnet)
     ├── Runs MetricsEngine (pure functions) on the data
     ├── Stores derived metrics to S3 (with processed_at)
     ├── Writes profiles to DynamoDB (with processed_at)
-    └── Creates next EventBridge schedule (+24h, self-perpetuating)
+    └── Creates next EventBridge schedule (+24h ±10 min, zero retries)
                 │
                 ▼
 Finalizer Lambda (twice daily: 06:00 + 18:00 UTC via EventBridge)
     ├── Reads ALL derived metrics from S3 (today + yesterday fallback)
     ├── Parallel reads via ThreadPoolExecutor (16 workers)
-    ├── Generates rankings (20 fields per subnet, 129 subnets)
+    ├── Generates rankings (20 fields per subnet, up to 138 subnets)
     ├── Generates staking rankings (per-subnet delegate_take)
     ├── Generates daily briefing (alerts, new subnets)
     ├── Generates HTML site → S3 → CloudFront
@@ -146,6 +148,10 @@ The SubnetCollector is the completed reference for how Lambda handlers should be
 - **DynamoDB single-table** with split profiles (400KB limit)
 - **Jinja2 + Tailwind CSS** (not MkDocs) — direct HTML generation
 - **Configurable thresholds** in DynamoDB (editable via AWS Console)
+- **Execution budgets** — DynamoDB atomic per-day counters cap each Lambda. Combined with timeouts, the pipeline is bounded to 351,900 GB-s/month even if every invocation times out. Fails closed on counter errors.
+- **Explicit retry caps** — Scheduler targets and Lambda async invoke configs use zero retries. Discovery is the only recovery path, with collection_attempt_at cooldown.
+- **Chain storage value unwrapping** — `src/chain_values.to_int()` handles scale_info wrappers; raw int() caused silent zero data.
+- **Alarm routing** — all 10 free-tier alarms notify SNS email. Market Observer alarm uses observed-subnet count, not Lambda Errors.
 - **Circuit breaker** + per-operation timeouts
 - **Validation warns, doesn't reject** — data quality flag in metadata, processing continues
 
@@ -193,6 +199,8 @@ lambda/src/
 ├── validation.py          # Data validation at ingestion (incl. NaN/Inf guard)
 ├── circuit_breaker.py     # Circuit breaker + timeout utilities
 ├── thresholds.py          # Configurable parameters with defaults
+├── chain_values.py        # scale_info wrapper unwrapping (to_int)
+├── execution_budget.py    # Hard daily invocation limits + fail-closed guard
 ├── sanity_check.py        # Post-processing data quality checks
 ├── lambda_patch.py        # Bittensor multiprocessing.Queue patch for Lambda
 ├── models/
@@ -221,20 +229,60 @@ lambda/src/
 
 ## What's Next (Post-Development)
 
-### Production Status: RUNNING ✅ (re-enabled ~2026-07-01, verified 2026-07-14)
+### Production Status: REMEDIATION DEPLOYED 2026-12-15, FULL-CYCLE CHECK PENDING
 
-All EventBridge rules are ENABLED and the pipeline is autonomous:
+The stack was updated on 2026-12-15 (UPDATE_COMPLETE; first attempt rolled back
+on the anomaly-monitor limit). Code is still uncommitted in git. Before the
+deploy, live rankings (139 subnets) had all economic fields at zero. After it,
+SN1 and SN95 verified with real values (scripts/verify_deploy.sh: 14/14 checks).
+The remaining subnets update as their schedules fire over ~24h.
 
 - HourlyDiscovery (every 1h) → **ENABLED** — 24 invocations/day, 0 errors
-- DailyFinalizer (06:00 UTC) → **ENABLED** — firing as scheduled
-- DailyFinalizerEvening (18:00 UTC) → **ENABLED** — firing as scheduled
+- DailyFinalizer (06:00 UTC) → **ENABLED**
+- DailyFinalizerEvening (18:00 UTC) → **ENABLED**
 - MarketObserverSchedule (every 60 min) → **ENABLED** — 24 invocations/day
+- EventBridge Scheduler → **138 subnet schedules ENABLED**
 
-**Health (last 2 days as of 2026-07-14)**:
-- Collector: ~131 invocations/day, avg 6.2s duration, 2-3 errors/day (~2% — individual subnet timeouts, self-healing)
-- Finalizer: 2 invocations/day (correct)
-- Rankings: 129 subnets, APY range 0.0%–2344.8%, served live via CloudFront
-- Per-subnet schedules: 10+ `tao-subnet-*` schedules active in EventBridge Scheduler (self-perpetuating)
+**Data health (verified live 2026-12-13)**:
+- alpha_price, pool_tao_liquidity, net_tao_yield, real_apy_percent,
+  registration_cost_tao, price_trend_7d are 0 for all 138 subnets.
+- staking_rankings.json is `[]` because the generator filters on zero price/pool.
+- Root cause: chain returns scale_info wrapper objects. The deployed code calls
+  `int(wrapper)`, throws TypeError, catches it, and skips the snapshot write.
+- Finalizer conformance logs `real_apy_all_zero` and `apy_too_low_overall` but
+  only as warnings. No notification was configured.
+- Briefing is healthy: 138 processed, 0 failed, 0 new.
+
+**Cost health (verified via Cost Explorer and Free Tier API)**:
+- Account plan: PAID, $0 credits. Always-free limits still apply.
+- Current month forecast: $0.398. July-Nov baseline: $0.29-$0.35/month.
+- Lambda Free Tier forecast: 74,311 / 400,000 GB-s (18.6%), 9,954 / 1M requests.
+- June total was $56.99, but only $0.67 was Lambda. CloudFront was $47.98 and
+  S3 was $5.84. The account also has an unrelated AiDevDayStack.
+- Budget exists but has no subscribers (fixed: budget `tao-pipeline-monthly-limit-v2`
+  deployed with 50% actual and 100% forecast email notifications). The account's
+  single allowed anomaly monitor already exists, so CDK cannot create another (the
+  first deploy attempt on 2026-12-15 failed on this and rolled back). Its alert
+  threshold was lowered from "$100 AND 40%" to "$1" on 2026-12-15 with
+  `scripts/tighten_anomaly_alerts.sh --apply`, outside CDK.
+- AiDevDayStack teardown completed and verified 2026-12-13: stack, both buckets,
+  Lambda/API Gateway log groups, and CloudFront distribution EJI20IEK1QHKZ are
+  gone. The account now contains only the TAO pipeline and shared CDK resources.
+
+**Remediation (deployed 2026-12-15, not yet committed to git)**:
+- `src/chain_values.py`: ScaleType-safe `to_int()` used by collector and market
+  observer, with integration tests.
+- `src/execution_budget.py` + StateManager atomic counter: daily invocation
+  caps, fail closed. Combined with timeouts, worst-case pipeline usage is
+  351,900 GB-s/month (88% of free tier).
+- Scheduler targets and Lambda async configs use zero retries.
+- Discovery uses `collection_attempt_at` to prevent hourly retry storms.
+- Collector concurrency 2 → 10, timeouts reduced (collector 30s, processor 15s (cap 400/day),
+  finalizer 120s, researcher 30s), schedule jitter ±10 min.
+- S3 lifecycle: raw expires 90d, derived metrics 180d. DynamoDB TTL enabled.
+- All 10 alarms route to SNS email; Market Observer alarm uses observed-subnet
+  count instead of Lambda Errors.
+- Budget notifications added; cost allocation tag added.
 
 **Previous pause context**: A 3-day invocation spike (June 18-21) caused by Discovery re-scheduling race condition pushed GB-seconds to 450K/400K (13% over free tier). Root cause fixed in commit `d023f63`. Pipeline paused June 28, re-enabled after July free tier reset. See `kb/runbook-pipeline-pause-resume.md` for full root cause analysis and pause/resume SOP.
 
@@ -248,10 +296,11 @@ All EventBridge rules are ENABLED and the pipeline is autonomous:
 
 ### Completed:
 - ✅ All 5 development phases complete (SDK validation → core infra → metrics → handlers → site/deploy)
-- ✅ 279 tests passing (property, unit, integration, CDK)
+- ✅ 312 tests passing locally (property, unit, integration, CDK)
 - ✅ 17 metric algorithms + price trends, all cross-validated against live chain
 - ✅ Security hardening, SNS alerting, conformance post-conditions
 - ✅ AD18 independent refresh fully implemented (old batch model removed)
+- ✅ Local cost/data remediation implemented (see Production Status)
 
 ### Descoped (Phase 2+):
 - `subnet.html` and `health.html` templates (4 templates shipped, 2 deferred)
@@ -261,13 +310,18 @@ All EventBridge rules are ENABLED and the pipeline is autonomous:
 - LLM-powered Subnet Researcher
 
 ### Open Bugs:
-- None critical. All known bugs from previous sessions have been fixed.
+- **Production economic data is zero** (ScaleType wrapper TypeError). Fixed locally,
+  not deployed. See Production Status.
+- **Market Observer writes no history** in production. The local fix unwraps the
+  same ScaleType values and raises on zero observed subnets; verify after deploy.
+- **Researcher cadence anomaly**: 126 invocations/day vs ~20/day expected. Cost
+  impact is negligible (~59 GB-s/month), but the cause is not yet understood.
 
 ### Known Limitations (not bugs):
 - Slippage model uses constant-product formula but Bittensor now uses concentrated liquidity (v3) — our estimate is a conservative upper bound
-- Emission trend shows "stable" for all 129 subnets (correct: emissions are EMA-smoothed and rarely change >1%/day)
-- Briefing shows all 129 subnets as "new" on each run (stale baseline comparison — see epic Phase 4.1)
-- bittensor.ai's headline "staker APY" (496%) includes alpha price appreciation; ours reports pure dividend yield (~82%) — intentionally different metric
+- Emission trend shows "stable" for most subnets (correct: emissions are EMA-smoothed and rarely change >1%/day)
+- bittensor.ai's headline "staker APY" includes alpha price appreciation; ours reports pure dividend yield — intentionally different metric
+- S3/DDB/ECR baseline costs about $0.30/month. The architecture is bounded, not literally $0.
 
 ### Conformance System: DEPLOYED (Phase A+B)
 - Inline post-conditions run in Finalizer on every invocation (10 checks)
@@ -326,7 +380,17 @@ All EventBridge rules are ENABLED and the pipeline is autonomous:
 - [x] Add to rankings JSON: price_trend_7d, price_volatility_7d, trend_direction
 - [x] Feed historical prices into compute_roi_estimates() for hold_vs_swap
 
-**P1 — Stage 3: STRATEGIZE (NEXT):**
+**P0 — Deploy and verify data/cost remediation (NEXT):**
+- [x] Finish AiDevDayStack teardown and verify no resources remain
+- [ ] Confirm S3 retention: raw 90d, derived metrics 180d, or export first
+- [ ] Review local diff, run `cdk diff`, deploy TaoPipeline from your terminal
+- [ ] Verify one full collection cycle: nonzero alpha/pool/yield/APY/reg cost,
+      non-empty staking rankings, owner_concentration present, no scale_info logs
+- [ ] Re-run cost and Free Tier audit after 7 days
+- [ ] Activate the `Project` cost allocation tag in Billing if tag-filtered budgets
+      are desired
+
+**P1 — Stage 3: STRATEGIZE (AFTER REMEDIATION):**
 - [ ] Design: given user profile (hardware, capital, risk), produce allocation recommendation
 - [ ] Consume rankings + research + price trends
 - [ ] Lambda stub exists in CDK (tao-strategizer)
@@ -347,7 +411,7 @@ All EventBridge rules are ENABLED and the pipeline is autonomous:
 # If setting up fresh: /opt/homebrew/bin/python3.12 -m venv .venv
 
 source .venv/bin/activate
-.venv/bin/pytest tests/ -v          # All 279 tests
+.venv/bin/pytest tests/ -v          # All 312 tests
 .venv/bin/pytest tests/properties/  # Property tests only
 .venv/bin/pytest tests/unit/        # Unit tests only
 .venv/bin/pytest tests/integration/ # E2E integration
