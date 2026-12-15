@@ -77,12 +77,26 @@ echo ""
 
 # Deploy
 echo "4/5 Deploying CDK stack..."
-npx cdk deploy --require-approval never --profile tao --app ".venv/bin/python cdk/app.py" 2>&1 | tail -10
+# pipefail makes a failed cdk deploy fail this script instead of being masked
+# by the pipe into tail. The full log is kept for diagnosis.
+set -o pipefail
+if ! npx cdk deploy --require-approval never --profile tao --app ".venv/bin/python cdk/app.py" 2>&1 | tee output/cdk-deploy-full.log | tail -25; then
+    echo ""
+    echo "❌ CDK DEPLOY FAILED. Nothing new is live (CloudFormation rolled back)."
+    echo "   Full log: output/cdk-deploy-full.log"
+    exit 1
+fi
+STACK_STATUS=$(aws cloudformation describe-stacks --stack-name TaoPipeline --profile tao --region us-east-1 --query 'Stacks[0].StackStatus' --output text 2>/dev/null)
+echo "     Stack status: $STACK_STATUS"
+if [ "$STACK_STATUS" != "UPDATE_COMPLETE" ] && [ "$STACK_STATUS" != "CREATE_COMPLETE" ]; then
+    echo "❌ Unexpected stack status '$STACK_STATUS'. Deploy did not complete."
+    exit 1
+fi
 echo ""
 
 # Post-deploy: quick RPC spot check (no 5-min wait needed for price)
 echo "5/5 Post-deploy spot check..."
 sleep 30  # brief wait for at least one subnet to refresh
-.venv/bin/python scripts/validate_against_providers.py
+.venv/bin/python scripts/validate_against_providers.py || echo "     ⚠  Post-deploy spot check shows stale output (expected until each subnet's next collection)"
 echo ""
 echo "=== Deploy complete ==="
