@@ -20,6 +20,7 @@ from typing import Any, Optional
 import boto3
 
 from src.config import PipelineConfig, get_config
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import init_tracing, instrument
 from src.state.state_manager import StateManager
 
@@ -40,6 +41,10 @@ def _init_clients() -> None:
 def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Discovers new/stale subnets and seeds their schedules."""
     _init_clients()
+
+    if not acquire_invocation_budget("discovery", _state_manager, _config.is_aws):
+        return budget_exhausted("discovery")
+
     init_tracing("discovery")
 
     with instrument("discovery", "handle") as ctx:
@@ -117,15 +122,20 @@ def _get_profile(netuid: int) -> Optional[dict]:
 def _is_stale(profile: dict, max_staleness_hours: float) -> bool:
     """Check if a profile is older than max_staleness_hours.
 
-    Checks BOTH processed_at (set by Processor after metrics computation)
-    and collected_at (set by Collector immediately after S3 storage).
-    If either is fresh, the subnet is NOT stale. This prevents re-scheduling
-    subnets that were collected but are still awaiting processing.
+    Checks processed_at (set by Processor), collected_at (set by Collector
+    after successful S3 storage), collection_attempt_at (set by Collector
+    before any chain I/O), and last_updated (legacy). A fresh value in any
+    field prevents re-scheduling.
+
+    collection_attempt_at is the failure cooldown: if an attempt failed before
+    writing collected_at, Discovery waits until the staleness window passes
+    before trying again. This prevents hourly retry storms.
     """
-    # Use the most recent of collected_at and processed_at
+    # Use the most recent of all freshness/attempt timestamps
     candidates = [
         profile.get("collected_at"),
         profile.get("processed_at"),
+        profile.get("collection_attempt_at"),
         profile.get("last_updated"),
     ]
 
@@ -240,6 +250,10 @@ def _create_research_schedule(netuid: int, researcher_arn: str) -> bool:
                 "Arn": researcher_arn,
                 "RoleArn": scheduler_role_arn,
                 "Input": json.dumps({"netuid": netuid}),
+                "RetryPolicy": {
+                    "MaximumEventAgeInSeconds": 3600,
+                    "MaximumRetryAttempts": 0,
+                },
             },
             ActionAfterCompletion="DELETE",
         )
@@ -275,6 +289,10 @@ def _create_schedule(netuid: int, delay_seconds: int = 0) -> bool:
                 "Arn": collector_arn,
                 "RoleArn": scheduler_role_arn,
                 "Input": json.dumps({"netuid": netuid}),
+                "RetryPolicy": {
+                    "MaximumEventAgeInSeconds": 3600,
+                    "MaximumRetryAttempts": 0,
+                },
             },
             ActionAfterCompletion="DELETE",
         )

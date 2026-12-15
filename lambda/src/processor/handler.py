@@ -15,12 +15,14 @@ Architecture decisions applied:
 import json
 import logging
 import os
+import random
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import boto3
 
 from src.config import PipelineConfig, get_config
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
 from src.processor.metrics import MetricsEngine
 from src.state.state_manager import StateManager
@@ -47,6 +49,9 @@ def _init_clients() -> None:
 def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Processes a single subnet's raw data into derived metrics."""
     _init_clients()
+
+    if not acquire_invocation_budget("processor", _state_manager, _config.is_aws):
+        return budget_exhausted("processor")
 
     # Reset trace context immediately to avoid stale values from warm invocations
     set_trace_id("", "")
@@ -566,8 +571,10 @@ def _get_emission_rank(neuron, neurons) -> int:
 def _schedule_next_collection(netuid: int, tempo: int) -> bool:
     """Create a one-time EventBridge schedule for the next collection of this subnet.
 
-    Fixed 24h cadence — one collection per subnet per day to stay within Lambda free tier.
+    Fixed 24h cadence with +/-10 minutes of jitter — one collection per
+    subnet per day to stay within Lambda free tier.
     Schedule self-deletes after firing (ActionAfterCompletion=DELETE).
+    Scheduler retries are disabled (MaximumRetryAttempts=0).
     """
     if not _config.is_aws:
         return False
@@ -575,7 +582,9 @@ def _schedule_next_collection(netuid: int, tempo: int) -> bool:
     try:
         scheduler = boto3.client("scheduler", region_name=_config.region)
 
-        delay_seconds = 86400  # 24 hours
+        # Spread next-day collections by +/-10 minutes to avoid a thundering
+        # herd against the collector's reserved concurrency.
+        delay_seconds = 86400 + random.randint(-600, 600)
         next_run = datetime.now(timezone.utc) + timedelta(seconds=delay_seconds)
 
         collector_arn = os.environ.get("SUBNET_COLLECTOR_ARN", "")
@@ -597,6 +606,12 @@ def _schedule_next_collection(netuid: int, tempo: int) -> bool:
                 "Arn": collector_arn,
                 "RoleArn": scheduler_role_arn,
                 "Input": json.dumps({"netuid": netuid}),
+                # Do not let Scheduler retry failed invocations. Discovery is
+                # the recovery mechanism; retrying here can multiply load.
+                "RetryPolicy": {
+                    "MaximumEventAgeInSeconds": 3600,
+                    "MaximumRetryAttempts": 0,
+                },
             },
             ActionAfterCompletion="DELETE",
         )

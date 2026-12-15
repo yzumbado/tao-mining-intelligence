@@ -15,6 +15,7 @@ from typing import Any, Optional
 import boto3
 
 from src.config import get_config, PipelineConfig
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.state.state_manager import StateManager
 from src.storage.storage_layer import StorageLayer
 from src.instrumentation import instrument
@@ -61,6 +62,9 @@ def _init_clients() -> None:
 def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Produces strategy from current data."""
     _init_clients()
+
+    if not acquire_invocation_budget("strategizer", _state_manager, _config.is_aws):
+        return budget_exhausted("strategizer")
 
     with instrument("strategizer", "generate_strategy"):
         now = datetime.now(timezone.utc)

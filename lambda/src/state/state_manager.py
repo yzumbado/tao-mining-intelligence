@@ -761,3 +761,58 @@ class StateManager:
                 ":d": date,
             },
         )
+
+    def mark_subnet_collection_attempt(self, netuid: int) -> None:
+        """Record that a collection attempt started for a subnet.
+
+        Discovery uses this timestamp to avoid re-scheduling a subnet while a
+        previous attempt is still recent, even if that attempt failed before
+        writing collected_at.
+        """
+        now = datetime.now(timezone.utc).isoformat()
+        self._table.update_item(
+            Key={"PK": f"SUBNET#{netuid}", "SK": "PROFILE#basic"},
+            UpdateExpression="SET collection_attempt_at = :ts",
+            ExpressionAttributeValues={":ts": now},
+        )
+
+    def try_acquire_invocation_budget(self, component: str, limit: int) -> bool:
+        """Atomically consume one daily invocation for a component.
+
+        Uses a conditional update so concurrent invocations cannot exceed the
+        configured limit. The counter expires after 48 hours via DynamoDB TTL.
+
+        Args:
+            component: Function name used as the budget sort key.
+            limit: Maximum allowed invocations for the current UTC day.
+
+        Returns:
+            True if the invocation fits within the daily limit, False otherwise.
+            Failures return False so callers fail closed.
+        """
+        now = datetime.now(timezone.utc)
+        date = now.strftime("%Y-%m-%d")
+        ttl = int(now.timestamp()) + 48 * 3600
+        try:
+            self._table.update_item(
+                Key={"PK": f"BUDGET#{date}", "SK": component},
+                UpdateExpression="SET #ttl = :ttl ADD invocations :one",
+                ConditionExpression=(
+                    "attribute_not_exists(invocations) OR invocations < :limit"
+                ),
+                ExpressionAttributeNames={"#ttl": "ttl"},
+                ExpressionAttributeValues={
+                    ":ttl": ttl,
+                    ":one": 1,
+                    ":limit": limit,
+                },
+            )
+            return True
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code", "")
+            if code == "ConditionalCheckFailedException":
+                return False
+            logger.error(
+                f"Invocation budget update failed for {component}: {e}"
+            )
+            return False

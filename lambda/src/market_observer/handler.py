@@ -1,6 +1,6 @@
-"""Market Observer Lambda — high-frequency price + liquidity cache and time-series.
+"""Market Observer Lambda — hourly price + liquidity cache and time-series.
 
-Runs every 10 minutes via EventBridge. For each active subnet:
+Runs hourly via EventBridge. For each active subnet:
 1. Queries chain via bittensor AsyncSubtensor (persistent websocket)
 2. Writes latest price + pool_tao to DynamoDB cache (CACHE#{netuid}|MARKET_DATA)
 3. Appends observation to DynamoDB history (HISTORY#{netuid}|{timestamp})
@@ -16,7 +16,9 @@ from typing import Any, Optional
 
 import boto3
 
+from src.chain_values import to_int
 from src.config import get_config, PipelineConfig
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.state.state_manager import StateManager
 from src.instrumentation import instrument
 
@@ -41,6 +43,9 @@ def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Observes market data for all active subnets."""
     _init_clients()
 
+    if not acquire_invocation_budget("market_observer", _state_manager, _config.is_aws):
+        return budget_exhausted("market_observer")
+
     with instrument("market_observer", "handle") as ctx:
         active_subnets = _state_manager.get_active_subnets()
         if not active_subnets:
@@ -53,6 +58,14 @@ def handle(event: dict, context: Any) -> dict:
         ctx["observed"] = result["observed"]
         ctx["errors"] = result["errors"]
         ctx["block"] = result["block"]
+
+        if result["observed"] == 0:
+            # Fail loudly: a successful Lambda with zero observations is the
+            # silent-data-loss pattern that previously went unnoticed.
+            raise RuntimeError(
+                f"Market observer wrote 0/{len(active_subnets)} subnets "
+                f"(errors={result['errors']}, block={result['block']})"
+            )
 
         return result
 
@@ -78,7 +91,7 @@ async def _observe_all(active_subnets: list[int]) -> dict:
                     price = float(await sub.get_subnet_price(netuid))
                     pool_tao_raw = await sub.substrate.query(
                         "SubtensorModule", "SubnetTAO", [netuid])
-                    pool_tao = int(pool_tao_raw) / 1e9 if pool_tao_raw else 0.0
+                    pool_tao = to_int(pool_tao_raw) / 1e9 if pool_tao_raw is not None else 0.0
 
                     if price <= 0 or pool_tao <= 0:
                         errors += 1

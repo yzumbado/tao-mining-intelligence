@@ -1,11 +1,15 @@
 """SubnetCollector Lambda — collects all data for ONE subnet per invocation.
 
-Triggered by SQS (collection queue). Collects metagraph, hyperparameters,
+Triggered by EventBridge Scheduler (one-time, per-subnet, self-perpetuating).
+Also accepts the legacy SQS event shape. Collects metagraph, hyperparameters,
 alpha price, and registration cost for a single subnet. Stores raw snapshots
 to S3 and publishes a processing message to the processing queue.
 
-Design: No circuit breaker needed — SQS retry (3 attempts → DLQ) handles failures.
-No timeout management — each invocation takes <30s for one subnet.
+Cost guardrails:
+- Daily invocation budget and collection-attempt cooldown (via StateManager)
+- EventBridge Scheduler target has zero retries
+- Lambda async invoke config has zero retries
+- 30s timeout and reserved concurrency 10 in CDK
 """
 
 import asyncio
@@ -18,7 +22,9 @@ from typing import Any, Optional
 import boto3
 from bittensor import AsyncSubtensor
 
+from src.chain_values import to_int
 from src.config import PipelineConfig, get_config
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
 from src.state.state_manager import StateManager
 from src.storage.storage_layer import StorageLayer
@@ -52,6 +58,9 @@ async def _async_handle(event: dict, context: Any) -> dict:
     _init_clients()
     set_trace_id("", "")
 
+    if not acquire_invocation_budget("collector", _state_manager, _config.is_aws):
+        return budget_exhausted("collector")
+
     # Parse event — supports both SQS trigger and direct Lambda invoke
     try:
         if "Records" in event:
@@ -72,6 +81,12 @@ async def _async_handle(event: dict, context: Any) -> dict:
     set_trace_id(trace_id, cycle_id)
 
     with instrument("subnet_collector", "handle", netuid=netuid, cycle_id=cycle_id) as ctx:
+        # Record the attempt before any chain I/O so Discovery can apply a
+        # cooldown even when this invocation fails.
+        try:
+            _state_manager.mark_subnet_collection_attempt(netuid)
+        except Exception as e:
+            logger.warning(f"Failed to mark collection attempt for SN{netuid}: {e}")
         async with AsyncSubtensor() as sub:
             # Collect metagraph
             snapshot = await _collect_metagraph(sub, netuid, date)
@@ -201,9 +216,9 @@ async def _collect_alpha_price(sub, netuid: int, date: str) -> None:
         tao_root_rao = await sub.substrate.query(
             module="SubtensorModule", storage_function="SubnetTAO", params=[0])
 
-        tao_weight = int(tao_weight_raw) / 18446744073709551615
-        alpha_supply = (int(pool_alpha_rao) + int(alpha_out_rao)) / 1e9
-        tao_root = int(tao_root_rao) / 1e9
+        tao_weight = to_int(tao_weight_raw) / 18446744073709551615
+        alpha_supply = (to_int(pool_alpha_rao) + to_int(alpha_out_rao)) / 1e9
+        tao_root = to_int(tao_root_rao) / 1e9
         root_proportion = ((tao_root * tao_weight) /
                            (tao_root * tao_weight + alpha_supply)) if alpha_supply > 0 else 1.0
 
@@ -213,9 +228,9 @@ async def _collect_alpha_price(sub, netuid: int, date: str) -> None:
             "data": {
                 "netuid": netuid,
                 "alpha_tao_price": alpha_price,
-                "pool_tao_liquidity": int(pool_tao_rao) / 1e9,
-                "pool_alpha_liquidity": int(pool_alpha_rao) / 1e9,
-                "alpha_out": int(alpha_out_rao) / 1e9,
+                "pool_tao_liquidity": to_int(pool_tao_rao) / 1e9,
+                "pool_alpha_liquidity": to_int(pool_alpha_rao) / 1e9,
+                "alpha_out": to_int(alpha_out_rao) / 1e9,
                 "alpha_supply": alpha_supply,
                 "tao_weight": tao_weight,
                 "root_proportion": root_proportion,
@@ -236,8 +251,8 @@ async def _collect_registration_cost(sub, netuid: int, date: str) -> None:
                          "collected_at": datetime.now(timezone.utc).isoformat()},
             "data": {
                 "netuid": netuid,
-                "registration_cost_rao": int(burn_rao),
-                "registration_cost_tao": int(burn_rao) / 1e9,
+                "registration_cost_rao": to_int(burn_rao),
+                "registration_cost_tao": to_int(burn_rao) / 1e9,
             },
         }
         _storage.store_snapshot(_storage.get_date_path("raw/registration-costs", date, netuid), data)
@@ -289,7 +304,7 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
             if isinstance(bits, dict):
                 ema_flow_val = bits.get("bits", 0)
             else:
-                ema_flow_val = int(str(bits)) if bits else 0
+                ema_flow_val = to_int(bits) if bits else 0
 
         data = {
             "metadata": {"netuid": netuid, "cycle_id": date,
@@ -298,20 +313,20 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
                 "netuid": netuid,
                 # RED
                 "subnet_ema_tao_flow": ema_flow_val,
-                "subnet_tao_flow": int(str(tao_flow)) if tao_flow else 0,
-                "subnet_volume": int(str(volume)) / 1e9 if volume else 0,
-                "registrations_this_interval": int(str(regs)) if regs else 0,
+                "subnet_tao_flow": to_int(tao_flow) if tao_flow else 0,
+                "subnet_volume": to_int(volume) / 1e9 if volume else 0,
+                "registrations_this_interval": to_int(regs) if regs else 0,
                 "subnet_owner": str(owner) if owner else "",
-                "tao_in_emission_per_block": int(str(tao_in_emission)) / 1e9 if tao_in_emission else 0,
-                "alpha_out_emission_per_block": int(str(alpha_out_emission)) / 1e9 if alpha_out_emission else 0,
-                "block_emission_tao": int(str(block_emission)) / 1e9 if block_emission else 0,
-                "total_network_stake": int(str(total_stake)) / 1e9 if total_stake else 0,
-                "subnet_owner_cut_pct": int(str(owner_cut)) / 65535 if owner_cut else 0,
+                "tao_in_emission_per_block": to_int(tao_in_emission) / 1e9 if tao_in_emission else 0,
+                "alpha_out_emission_per_block": to_int(alpha_out_emission) / 1e9 if alpha_out_emission else 0,
+                "block_emission_tao": to_int(block_emission) / 1e9 if block_emission else 0,
+                "total_network_stake": to_int(total_stake) / 1e9 if total_stake else 0,
+                "subnet_owner_cut_pct": to_int(owner_cut) / 65535 if owner_cut else 0,
                 # YELLOW per-subnet
-                "subnet_excess_tao": int(str(excess_tao)) / 1e9 if excess_tao else 0,
-                "subnet_locked": int(str(locked)) / 1e9 if locked else 0,
+                "subnet_excess_tao": to_int(excess_tao) / 1e9 if excess_tao else 0,
+                "subnet_locked": to_int(locked) / 1e9 if locked else 0,
                 "subnet_moving_price_raw": str(moving_price) if moving_price else "0",
-                "subnet_protocol_flow": int(str(protocol_flow)) if protocol_flow else 0,
+                "subnet_protocol_flow": to_int(protocol_flow) if protocol_flow else 0,
             },
         }
         _storage.store_snapshot(_storage.get_date_path("raw/chain-data", date, netuid), data)

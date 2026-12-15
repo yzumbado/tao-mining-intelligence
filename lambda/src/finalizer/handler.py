@@ -21,6 +21,7 @@ from typing import Any, Optional
 import boto3
 
 from src.config import PipelineConfig, get_config
+from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
 from src.processor.metrics import MetricsEngine
 from src.state.state_manager import StateManager
@@ -48,6 +49,9 @@ def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Recomputes rankings and briefing from current profiles."""
     _init_clients()
     set_trace_id("", "")
+
+    if not acquire_invocation_budget("finalizer", _state_manager, _config.is_aws):
+        return budget_exhausted("finalizer")
 
     # Parse event — accepts SQS (legacy), direct invoke, or any trigger
     try:
