@@ -1,19 +1,21 @@
 """CDK Stack for TAO Mining Intelligence Pipeline.
 
-All resources designed for AWS free tier ($0/month):
-- Lambda: Container Image, 512MB, 15min timeout (1M free requests/month)
-- DynamoDB: On-demand, single table (25GB free, 25 WCU/RCU)
-- S3: Two buckets (5GB free)
-- SQS: Standard + FIFO queues (1M free requests/month)
+All resources designed for AWS free tier:
+- Lambda: Container Image, ARM64, per-function timeouts and daily invocation budgets
+- DynamoDB: On-demand, single table (25GB free storage)
+- S3: Two buckets with finite retention (raw 90d, derived metrics 180d)
+- SQS: Standard queues (1M free requests/month)
 - SNS: Standard topic (1M free publishes/month)
-- EventBridge: Scheduler (free)
+- EventBridge: Scheduler with explicit retry caps (14M free invocations/month)
 - CloudFront: Distribution (1TB free transfer/month)
+- CloudWatch: 10 alarms, 10 custom metrics, 5GB log ingestion free
 """
 
 from aws_cdk import (
     Duration,
     RemovalPolicy,
     Stack,
+    Tags,
     aws_cloudwatch as cloudwatch,
     aws_cloudwatch_actions as cloudwatch_actions,
     aws_cloudfront as cloudfront,
@@ -41,6 +43,9 @@ class TaoPipelineStack(Stack):
     def __init__(self, scope: Construct, construct_id: str, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
+        # Cost allocation tag (activate in Billing > Cost allocation tags).
+        Tags.of(self).add("Project", "TaoMiningIntelligence")
+
         # =====================================================================
         # Storage: DynamoDB
         # =====================================================================
@@ -53,6 +58,7 @@ class TaoPipelineStack(Stack):
             point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
                 point_in_time_recovery_enabled=True
             ),
+            time_to_live_attribute="ttl",
             removal_policy=RemovalPolicy.RETAIN,
         )
 
@@ -75,7 +81,13 @@ class TaoPipelineStack(Stack):
                             transition_after=Duration.days(30),
                         )
                     ],
-                )
+                    expiration=Duration.days(90),
+                ),
+                s3.LifecycleRule(
+                    id="expire-derived-metrics",
+                    prefix="derived/metrics/",
+                    expiration=Duration.days(180),
+                ),
             ],
         )
 
@@ -149,8 +161,9 @@ class TaoPipelineStack(Stack):
             ),
             architecture=_lambda.Architecture.ARM_64,
             memory_size=1024,
-            timeout=Duration.seconds(90),
-            reserved_concurrent_executions=2,
+            timeout=Duration.seconds(30),
+            retry_attempts=0,
+            reserved_concurrent_executions=10,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -172,7 +185,8 @@ class TaoPipelineStack(Stack):
             ),
             architecture=_lambda.Architecture.ARM_64,
             memory_size=512,
-            timeout=Duration.minutes(15),
+            timeout=Duration.seconds(15),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -193,7 +207,8 @@ class TaoPipelineStack(Stack):
             ),
             architecture=_lambda.Architecture.ARM_64,
             memory_size=512,
-            timeout=Duration.minutes(5),
+            timeout=Duration.seconds(120),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -252,6 +267,7 @@ class TaoPipelineStack(Stack):
             architecture=_lambda.Architecture.ARM_64,
             memory_size=256,
             timeout=Duration.seconds(60),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -310,7 +326,8 @@ class TaoPipelineStack(Stack):
             ),
             architecture=_lambda.Architecture.ARM_64,
             memory_size=256,
-            timeout=Duration.seconds(60),
+            timeout=Duration.seconds(30),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -350,6 +367,7 @@ class TaoPipelineStack(Stack):
             architecture=_lambda.Architecture.ARM_64,
             memory_size=256,
             timeout=Duration.seconds(120),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -372,15 +390,8 @@ class TaoPipelineStack(Stack):
             targets=[targets.LambdaFunction(market_observer_fn)],
         )
 
-        cloudwatch.Alarm(
-            self, "MarketObserverFailingAlarm",
-            alarm_name="tao-market-observer-failing",
-            metric=market_observer_fn.metric_errors(),
-            threshold=1,
-            evaluation_periods=3,
-            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-            treat_missing_data=cloudwatch.TreatMissingData.BREACHING,
-        )
+        # Market Observer alarm is defined in the monitoring section below,
+        # where the SNS topic is available.
 
         # =====================================================================
         # Strategizer Lambda (Stage 3 — personalized allocation recommendations)
@@ -396,6 +407,7 @@ class TaoPipelineStack(Stack):
             architecture=_lambda.Architecture.ARM_64,
             memory_size=256,
             timeout=Duration.seconds(60),
+            retry_attempts=0,
             environment={
                 "PIPELINE_ENV": "aws",
                 "HOME": "/tmp",
@@ -448,11 +460,14 @@ class TaoPipelineStack(Stack):
         # =====================================================================
         # Monitoring: DLQ Alarms + Staleness
         # =====================================================================
+        alert_topic = sns.Topic(self, "AlertTopic", topic_name="tao-pipeline-alerts")
+        alert_action = cloudwatch_actions.SnsAction(alert_topic)
+
         for dlq, name in [
             (collection_dlq, "Collection"),
             (process_dlq, "Process"),
         ]:
-            cloudwatch.Alarm(
+            dlq_alarm = cloudwatch.Alarm(
                 self, f"{name}DLQAlarm",
                 alarm_name=f"tao-{name.lower()}-dlq-not-empty",
                 metric=dlq.metric_approximate_number_of_messages_visible(),
@@ -461,24 +476,43 @@ class TaoPipelineStack(Stack):
                 comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
                 treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
             )
+            dlq_alarm.add_alarm_action(alert_action)
 
         # Staleness alarm: fires if Discovery Lambda reports stale subnets
-        alert_topic = sns.Topic(self, "AlertTopic", topic_name="tao-pipeline-alerts")
+        alert_topic.add_subscription(
+            subs.EmailSubscription("yzumbado@gmail.com")
+        )
 
-        # Finalizer duration alarm: fires if approaching 5-min timeout
-        cloudwatch.Alarm(
+        # Finalizer duration alarm: fires before the 2-minute timeout.
+        finalizer_duration_alarm = cloudwatch.Alarm(
             self, "FinalizerDurationAlarm",
             alarm_name="tao-finalizer-duration-high",
             metric=finalizer_fn.metric_duration(),
-            threshold=240000,  # 4 minutes in ms (timeout is 5 min)
+            threshold=90000,  # 90 seconds in ms (timeout is 2 min)
             evaluation_periods=1,
             comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
         )
+        finalizer_duration_alarm.add_alarm_action(alert_action)
 
-        alert_topic.add_subscription(
-            subs.EmailSubscription("yzumbado@gmail.com")
+        # Market observer data-health alarm. The old Lambda Errors alarm was
+        # blind to successful-but-empty runs and flapped on missing 5-minute
+        # data because the function runs hourly.
+        market_observer_alarm = cloudwatch.Alarm(
+            self, "MarketObserverFailingAlarm",
+            alarm_name="tao-market-observer-failing",
+            metric=cloudwatch.Metric(
+                namespace="TaoPipeline",
+                metric_name="MarketObserverSubnetsObserved",
+                statistic="Minimum",
+                period=Duration.hours(1),
+            ),
+            threshold=1,
+            evaluation_periods=2,
+            comparison_operator=cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+            treat_missing_data=cloudwatch.TreatMissingData.BREACHING,
         )
+        market_observer_alarm.add_alarm_action(alert_action)
 
         staleness_alarm = cloudwatch.Alarm(
             self, "StalenessAlarm",
@@ -494,9 +528,7 @@ class TaoPipelineStack(Stack):
             comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
         )
-        staleness_alarm.add_alarm_action(
-            cloudwatch_actions.SnsAction(alert_topic)
-        )
+        staleness_alarm.add_alarm_action(alert_action)
 
         # Discovery Lambda needs cloudwatch:PutMetricData + scheduler:ListSchedules
         discovery_fn.add_to_role_policy(iam.PolicyStatement(
@@ -516,7 +548,7 @@ class TaoPipelineStack(Stack):
             (finalizer_fn, "Finalizer"),
             (discovery_fn, "Discovery"),
         ]:
-            cloudwatch.Alarm(
+            error_alarm = cloudwatch.Alarm(
                 self, f"{name}ErrorAlarm",
                 alarm_name=f"tao-{name.lower()}-errors",
                 metric=fn.metric_errors(period=Duration.minutes(15)),
@@ -525,9 +557,10 @@ class TaoPipelineStack(Stack):
                 comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
                 treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
             )
+            error_alarm.add_alarm_action(alert_action)
 
         # Active schedules alarm (fires if loops are dying)
-        cloudwatch.Alarm(
+        schedule_alarm = cloudwatch.Alarm(
             self, "ScheduleCountAlarm",
             alarm_name="tao-schedules-low",
             metric=cloudwatch.Metric(
@@ -541,6 +574,7 @@ class TaoPipelineStack(Stack):
             comparison_operator=cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
             treat_missing_data=cloudwatch.TreatMissingData.BREACHING,
         )
+        schedule_alarm.add_alarm_action(alert_action)
 
         # =====================================================================
         # Budget: Hard cost limit ($1/month)
@@ -556,9 +590,45 @@ class TaoPipelineStack(Stack):
                     amount=1.0,
                     unit="USD",
                 ),
-                budget_name="tao-pipeline-monthly-limit",
+                budget_name="tao-pipeline-monthly-limit-v2",
             ),
+            notifications_with_subscribers=[
+                budgets.CfnBudget.NotificationWithSubscribersProperty(
+                    notification=budgets.CfnBudget.NotificationProperty(
+                        notification_type="ACTUAL",
+                        comparison_operator="GREATER_THAN",
+                        threshold=50,
+                        threshold_type="PERCENTAGE",
+                    ),
+                    subscribers=[
+                        budgets.CfnBudget.SubscriberProperty(
+                            subscription_type="EMAIL",
+                            address="yzumbado@gmail.com",
+                        )
+                    ],
+                ),
+                budgets.CfnBudget.NotificationWithSubscribersProperty(
+                    notification=budgets.CfnBudget.NotificationProperty(
+                        notification_type="FORECASTED",
+                        comparison_operator="GREATER_THAN",
+                        threshold=100,
+                        threshold_type="PERCENTAGE",
+                    ),
+                    subscribers=[
+                        budgets.CfnBudget.SubscriberProperty(
+                            subscription_type="EMAIL",
+                            address="yzumbado@gmail.com",
+                        )
+                    ],
+                ),
+            ],
         )
+
+        # Cost anomaly detection is intentionally NOT managed here. The account
+        # already has the single dimensional monitor AWS allows
+        # (Default-Services-Monitor), so creating another fails with
+        # "Limit exceeded". Its subscription threshold ($100 and 40%) is
+        # lowered with scripts/tighten_anomaly_alerts.sh instead.
 
         # =====================================================================
         # CDN: CloudFront

@@ -36,11 +36,11 @@ class TestLambdaConfiguration:
             "MemorySize": 256,
         })
 
-    def test_subnet_collector_timeout_60_seconds(self):
+    def test_subnet_collector_timeout_30_seconds(self):
         template = _get_template()
         template.has_resource_properties("AWS::Lambda::Function", {
             "FunctionName": "tao-subnet-collector",
-            "Timeout": 90,
+            "Timeout": 30,
             "MemorySize": 1024,
         })
 
@@ -48,24 +48,32 @@ class TestLambdaConfiguration:
         template = _get_template()
         template.has_resource_properties("AWS::Lambda::Function", {
             "FunctionName": "tao-subnet-collector",
-            "ReservedConcurrentExecutions": 2,
+            "ReservedConcurrentExecutions": 10,
         })
 
-    def test_processor_timeout_15_minutes(self):
+    def test_processor_timeout_15_seconds(self):
         template = _get_template()
         template.has_resource_properties("AWS::Lambda::Function", {
             "FunctionName": "tao-processor",
-            "Timeout": 900,
+            "Timeout": 15,
             "MemorySize": 512,
         })
 
-    def test_finalizer_timeout_5_minutes(self):
+    def test_finalizer_timeout_2_minutes(self):
         template = _get_template()
         template.has_resource_properties("AWS::Lambda::Function", {
             "FunctionName": "tao-finalizer",
-            "Timeout": 300,
+            "Timeout": 120,
             "MemorySize": 512,
         })
+
+    def test_async_lambda_retries_disabled(self):
+        """Every scheduled Lambda must not retry asynchronous invocations."""
+        template = _get_template()
+        configs = template.find_resources("AWS::Lambda::EventInvokeConfig")
+        assert len(configs) == 7
+        for resource in configs.values():
+            assert resource["Properties"]["MaximumRetryAttempts"] == 0
 
     def test_no_lambda_env_contains_secrets(self):
         """No Lambda environment variable key contains KEY, SECRET, PASSWORD, TOKEN."""
@@ -134,6 +142,15 @@ class TestDynamoDB:
             "BillingMode": "PAY_PER_REQUEST",
         })
 
+    def test_ttl_enabled_for_budget_counters(self):
+        template = _get_template()
+        template.has_resource_properties("AWS::DynamoDB::Table", {
+            "TimeToLiveSpecification": {
+                "AttributeName": "ttl",
+                "Enabled": True,
+            },
+        })
+
 
 class TestS3:
     """Assert S3 bucket configuration."""
@@ -148,6 +165,108 @@ class TestS3:
                 "RestrictPublicBuckets": True,
             },
         })
+
+    def test_raw_data_expires_after_90_days(self):
+        template = _get_template()
+        buckets = template.find_resources("AWS::S3::Bucket")
+        data_bucket = next(
+            b for b in buckets.values()
+            if b["Properties"].get("BucketName") == "tao-intelligence-123456789012"
+        )
+        rules = data_bucket["Properties"]["LifecycleConfiguration"]["Rules"]
+        raw_rule = next(r for r in rules if r["Id"] == "compress-old-raw")
+        assert raw_rule["ExpirationInDays"] == 90
+        assert raw_rule["Transitions"][0]["TransitionInDays"] == 30
+
+    def test_derived_metrics_expire_after_180_days(self):
+        template = _get_template()
+        buckets = template.find_resources("AWS::S3::Bucket")
+        data_bucket = next(
+            b for b in buckets.values()
+            if b["Properties"].get("BucketName") == "tao-intelligence-123456789012"
+        )
+        rules = data_bucket["Properties"]["LifecycleConfiguration"]["Rules"]
+        derived_rule = next(r for r in rules if r["Id"] == "expire-derived-metrics")
+        assert derived_rule["ExpirationInDays"] == 180
+
+
+class TestCostGuardrails:
+    """Assert cost alerts and execution guardrails are present."""
+
+    FUNCTION_TO_COMPONENT = {
+        "tao-subnet-collector": "collector",
+        "tao-processor": "processor",
+        "tao-discovery": "discovery",
+        "tao-market-observer": "market_observer",
+        "tao-finalizer": "finalizer",
+        "tao-researcher": "researcher",
+        "tao-strategizer": "strategizer",
+    }
+
+    def test_worst_case_lambda_usage_stays_within_free_tier(self):
+        """Worst case = every allowed invocation runs to its timeout, all month.
+
+        Computed from the synthesized template, not from documentation, so a
+        timeout, memory or cap change cannot silently break the guarantee.
+        Uses a 31-day month and requires 5% headroom under 400,000 GB-s.
+        """
+        from src.execution_budget import INVOCATION_LIMITS
+
+        template = _get_template()
+        total = 0.0
+        seen = set()
+        for resource in template.find_resources("AWS::Lambda::Function").values():
+            props = resource["Properties"]
+            component = self.FUNCTION_TO_COMPONENT[props["FunctionName"]]
+            seen.add(component)
+            total += (
+                INVOCATION_LIMITS[component]
+                * props["Timeout"]
+                * props["MemorySize"] / 1024
+                * 31
+            )
+        assert seen == set(INVOCATION_LIMITS), "every budgeted component must exist"
+        assert total <= 380_000, f"worst case {total:,.0f} GB-s exceeds safe ceiling"
+
+    def test_every_lambda_has_an_invocation_budget(self):
+        from src.execution_budget import INVOCATION_LIMITS
+
+        template = _get_template()
+        names = {
+            r["Properties"]["FunctionName"]
+            for r in template.find_resources("AWS::Lambda::Function").values()
+        }
+        assert names == set(self.FUNCTION_TO_COMPONENT)
+        assert set(self.FUNCTION_TO_COMPONENT.values()) == set(INVOCATION_LIMITS)
+
+    def test_budget_has_email_notifications(self):
+        template = _get_template()
+        budgets = template.find_resources("AWS::Budgets::Budget")
+        budget = next(iter(budgets.values()))
+        notifications = budget["Properties"]["NotificationsWithSubscribers"]
+        assert len(notifications) == 2
+        kinds = {
+            n["Notification"]["NotificationType"] for n in notifications
+        }
+        assert kinds == {"ACTUAL", "FORECASTED"}
+
+    def test_alarm_count_stays_within_free_tier(self):
+        template = _get_template()
+        template.resource_count_is("AWS::CloudWatch::Alarm", 10)
+
+    def test_pipeline_resources_are_tagged(self):
+        template = _get_template()
+        resources = template.find_resources("AWS::Lambda::Function")
+        for resource in resources.values():
+            tags = {t["Key"]: t["Value"] for t in resource["Properties"]["Tags"]}
+            assert tags["Project"] == "TaoMiningIntelligence"
+
+    def test_no_cdk_managed_anomaly_monitor(self):
+        """AWS allows one dimensional monitor per account and the account
+        already has one. Creating another fails and rolls back the deploy."""
+        template = _get_template()
+        template.resource_count_is("AWS::CE::AnomalyMonitor", 0)
+        template.resource_count_is("AWS::CE::AnomalySubscription", 0)
 
 
 class TestCloudFront:
