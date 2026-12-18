@@ -22,7 +22,7 @@ from typing import Any, Optional
 import boto3
 from bittensor import AsyncSubtensor
 
-from src.chain_values import to_int
+from src.chain_values import root_proportion as compute_root_proportion, to_int
 from src.config import PipelineConfig, get_config
 from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
@@ -219,8 +219,7 @@ async def _collect_alpha_price(sub, netuid: int, date: str) -> None:
         tao_weight = to_int(tao_weight_raw) / 18446744073709551615
         alpha_supply = (to_int(pool_alpha_rao) + to_int(alpha_out_rao)) / 1e9
         tao_root = to_int(tao_root_rao) / 1e9
-        root_proportion = ((tao_root * tao_weight) /
-                           (tao_root * tao_weight + alpha_supply)) if alpha_supply > 0 else 1.0
+        root_proportion = compute_root_proportion(tao_root, tao_weight, alpha_supply)
 
         data = {
             "metadata": {"netuid": netuid, "cycle_id": date,
@@ -274,6 +273,8 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
             module="SubtensorModule", storage_function="RegistrationsThisInterval", params=[netuid])
         owner = await sub.substrate.query(
             module="SubtensorModule", storage_function="SubnetOwner", params=[netuid])
+        owner_hotkey = await sub.substrate.query(
+            module="SubtensorModule", storage_function="SubnetOwnerHotkey", params=[netuid])
         tao_in_emission = await sub.substrate.query(
             module="SubtensorModule", storage_function="SubnetTaoInEmission", params=[netuid])
         alpha_out_emission = await sub.substrate.query(
@@ -317,6 +318,7 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
                 "subnet_volume": to_int(volume) / 1e9 if volume else 0,
                 "registrations_this_interval": to_int(regs) if regs else 0,
                 "subnet_owner": str(owner) if owner else "",
+                "subnet_owner_hotkey": str(getattr(owner_hotkey, "value", owner_hotkey) or ""),
                 "tao_in_emission_per_block": to_int(tao_in_emission) / 1e9 if tao_in_emission else 0,
                 "alpha_out_emission_per_block": to_int(alpha_out_emission) / 1e9 if alpha_out_emission else 0,
                 "block_emission_tao": to_int(block_emission) / 1e9 if block_emission else 0,

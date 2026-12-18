@@ -268,9 +268,9 @@ def _generate_rankings(all_metrics: dict[int, dict],
         sm_risk = _safe_float(
             data.get("self_mining_risk", {}).get("risk_score", 0.0))
 
-        # Owner-concentration risk
-        owner_conc = data.get("owner_concentration", {})
-        owner_conc_risk = _safe_float(owner_conc.get("risk_score", 0.0))
+        # Incentive burn: share of miner incentive the chain burns (owner hotkey)
+        incentive_burn = _safe_float(
+            data.get("incentive_burn", {}).get("burn_share", 0.0))
 
         # Net flow EMA from stake history
         net_flow_ema = (flow_emas or {}).get(netuid, 0.0)
@@ -282,6 +282,7 @@ def _generate_rankings(all_metrics: dict[int, dict],
             pool_depth_tao=pool_depth,
             self_mining_risk=sm_risk,
             net_flow_ema=net_flow_ema,
+            incentive_burn=incentive_burn,
         )
 
         rankings.append({
@@ -296,6 +297,8 @@ def _generate_rankings(all_metrics: dict[int, dict],
             "attractiveness_score": score,
             "self_mining_risk": sm_risk,
             "real_apy_percent": _safe_float(data.get("real_apy_percent", 0.0)),
+            "alpha_apr_gross_percent": _safe_float(data.get("alpha_apr_gross_percent", 0.0)),
+            "root_proportion": _safe_float(data.get("root_proportion", 0.0)),
             "concentration_risk": data.get("concentration_risk", {}),
             "pool_tao_liquidity": _safe_float(roi.get("pool_tao_liquidity", 0.0)),
             "registration_cost_tao": _safe_float(roi.get("registration_cost_tao", 0.0)),
@@ -306,7 +309,7 @@ def _generate_rankings(all_metrics: dict[int, dict],
             "price_trend_7d": (price_trends or {}).get(netuid, {}).get("price_trend_7d", 0.0),
             "price_volatility_7d": (price_trends or {}).get(netuid, {}).get("price_volatility_7d", 0.0),
             "trend_direction": (price_trends or {}).get(netuid, {}).get("trend_direction", "stable"),
-            "owner_concentration": owner_conc_risk,
+            "incentive_burn": incentive_burn,
         })
 
     # Sort by attractiveness score descending
@@ -372,11 +375,11 @@ def _generate_briefing(date: str, cycle_id: str,
 
 
 def _generate_staking_rankings(all_metrics: dict[int, dict]) -> list[dict]:
-    """Generate staking rankings sorted by net APY.
+    """Generate staking rankings sorted by net alpha APR.
 
-    Uses validator landscape data from derived metrics to compute
-    yield per TAO staked, accounting for entry/exit slippage and
-    per-subnet average validator take rate (stake-weighted).
+    Net APR comes from the Processor (compute_alpha_apr): validator dividends
+    after the root share, divided by alpha staked on validators, less the
+    average validator take. Entry slippage uses the actual pool.
     """
     from src.processor.metrics import MetricsEngine
 
@@ -390,18 +393,15 @@ def _generate_staking_rankings(all_metrics: dict[int, dict]) -> list[dict]:
         pool_tao = _safe_float(roi.get("pool_tao_liquidity", 0.0))
         total_stake = _safe_float(vl.get("total_validator_stake", 0.0))
         validators = vl.get("active_validators", 0)
-        net_yield = _safe_float(vl.get("net_tao_yield_per_validator_per_day", 0.0))
         take_rate = _safe_float(vl.get("avg_delegate_take", 0.18))
+        apy = _safe_float(data.get("real_apy_percent", 0.0))  # net alpha APR
+        gross_apr = _safe_float(data.get("alpha_apr_gross_percent", 0.0))
 
-        if validators == 0 or alpha_price <= 0 or total_stake <= 0 or pool_tao <= 0:
+        if validators == 0 or alpha_price <= 0 or total_stake <= 0 or pool_tao <= 0 or apy <= 0:
             continue
 
-        # Total daily validator emission in TAO (after take rate)
-        total_daily_tao = net_yield * validators * (1.0 - take_rate)
-
-        # Yield per unit of stake
-        yield_per_stake = total_daily_tao / total_stake
-        apy = yield_per_stake * 365 * 100
+        # Daily yield per unit staked (alpha-denominated, shown per 10 units)
+        yield_per_stake = apy / 100.0 / 365
 
         # Entry slippage for 10 TAO using actual pool liquidity
         entry_slippage = MetricsEngine._estimate_slippage(
@@ -414,6 +414,8 @@ def _generate_staking_rankings(all_metrics: dict[int, dict]) -> list[dict]:
         staking_ranks.append({
             "netuid": netuid,
             "net_apy_percent": round(apy, 2),
+            "gross_apr_percent": round(gross_apr, 2),
+            "root_proportion": round(_safe_float(data.get("root_proportion", 0.0)), 4),
             "daily_tao_per_10_staked": round(yield_per_stake * 10, 6),
             "total_validator_stake": round(total_stake, 2),
             "active_validators": validators,
@@ -601,6 +603,10 @@ def _verify_outputs(rankings: list, briefing: dict,
                 "message": f"Only {apy_healthy}/{len(rankings)} subnets have APY > 20% — formula may be broken",
             })
 
+    # Publish the count so an alarm can notify. Logging alone let an all-zero
+    # APY run unnoticed for months.
+    _publish_conformance_metric(len(findings))
+
     # Log findings as structured JSON
     if findings:
         logger.warning(json.dumps({
@@ -616,6 +622,23 @@ def _verify_outputs(rankings: list, briefing: dict,
             "status": "all_passed",
             "rankings_count": len(rankings),
         }))
+
+
+def _publish_conformance_metric(findings_count: int) -> None:
+    """Publish ConformanceFindings to CloudWatch (best effort, AWS only)."""
+    if not _config.is_aws:
+        return
+    try:
+        boto3.client("cloudwatch", region_name=_config.region).put_metric_data(
+            Namespace="TaoPipeline",
+            MetricData=[{
+                "MetricName": "ConformanceFindings",
+                "Value": findings_count,
+                "Unit": "Count",
+            }],
+        )
+    except Exception as e:
+        logger.warning(f"Failed to publish conformance metric: {e}")
 
 
 def _upload_agent_files(rankings: list, briefing: dict,

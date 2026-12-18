@@ -322,6 +322,7 @@ class MetricsEngine:
             formula: |
                 top_3_share = sum(top 3 emissions) / sum(all emissions)
                 gini = compute_gini_coefficient(active_emissions)
+                IF 1-2 earners → WINNER_TAKES_ALL (they hold 100%)
                 IF top_3_share > 0.70 → WINNER_TAKES_ALL
                 ELIF gini < 0.5 → PROPORTIONAL
                 ELIF has_tiered_pattern (1-3 gaps with >50% drop) → TIERED
@@ -353,8 +354,12 @@ class MetricsEngine:
         """
         active_emissions = [e for e in emissions if e > 0]
 
-        if len(active_emissions) < 3:
+        if not active_emissions:
             return (RewardModel.UNKNOWN, 0.0, 1.0)
+
+        # One or two earners hold 100% of the miner emission by definition.
+        if len(active_emissions) < 3:
+            return (RewardModel.WINNER_TAKES_ALL, 0.0, 1.0)
 
         total = sum(active_emissions)
         sorted_desc = sorted(active_emissions, reverse=True)
@@ -998,18 +1003,24 @@ class MetricsEngine:
                 Occupancy rate: what fraction of available slots have earning miners.
                 High density = crowded, hard to stand out. Low = room to enter.
             formula: |
-                earning_miners = count(miners where emission > 0)
+                earning_miners = count(neurons where incentive > 0 AND dividends == 0
+                                       AND emission > 0)   # same set as the ROI yield
                 density = earning_miners / max_uids
             output_range: "[0.0, 1.0] — higher = more competitive"
             validated_against: |
                 - Live chain metagraph (5 subnets, ±7%) — 2026-06-03
                 - Temporal differences expected (WTA subnets flip between tempos)
+            known_issues: |
+                - Neurons that earn emission with zero incentive and zero dividends
+                  (SN44: 13, SN51: 29, SN75: 74 on 2026-12-18) are not miners and are
+                  not counted. Their nature is not yet explained.
         """
-        miners = [n for n in neurons if n.incentive > 0 or not n.is_validator]
-        if not miners or max_uids <= 0:
+        if max_uids <= 0:
             return 0.0
-
-        earning_miners = sum(1 for m in miners if m.emission > 0)
+        earning_miners = sum(
+            1 for n in neurons
+            if n.incentive > 0 and n.dividends == 0 and n.emission > 0
+        )
         return earning_miners / max_uids
 
     # =========================================================================
@@ -1197,44 +1208,46 @@ class MetricsEngine:
     # =========================================================================
 
     @staticmethod
-    def compute_real_apy(
-        total_validator_emission_daily: float,
-        pool_tao_liquidity: float,
-        alpha_price: float,
-    ) -> float:
-        """Compute real annualized alpha yield from actual daily emission data.
+    def compute_alpha_apr(
+        validator_emission_daily: float,
+        alpha_staked_validators: float,
+        root_proportion: float,
+        avg_delegate_take: float = 0.18,
+    ) -> dict:
+        """Compute the alpha staking APR a delegator earns on validators.
 
         Metric:
-            name: Alpha APY (1D)
+            name: Alpha APR (gross and net of validator take)
             status: PROVEN
             hypothesis: |
-                Matches bittensor.ai per-staker simulation. When you stake TAO,
-                it enters the pool and you receive alpha. Your share of validator
-                dividends is proportional to your alpha vs the pool's total alpha.
-                The pool alpha (pool_tao / alpha_price) is the correct denominator —
-                NOT sum(mg.AS) which includes consensus-locked alpha beyond the pool.
+                Validators receive about 41% of subnet emission as dividends. Root
+                (TAO) stakers take root_proportion of those dividends; alpha stakers
+                share the remainder pro rata to alpha staked on validators.
             formula: |
-                pool_alpha = pool_tao_liquidity / alpha_price
-                daily_yield_rate = emission_daily / pool_alpha
-                apr = daily_yield_rate × 365 × 100
-            output_range: "[0.0, ~3000%) — typically 30% to 300% for active subnets"
+                alpha_dividends_daily = validator_emission_daily x (1 - root_proportion)
+                gross = alpha_dividends_daily / alpha_staked_validators x 365 x 100
+                net = gross x (1 - avg_delegate_take)
+            output_range: "[0.0, ~300%) typical 20% to 90%"
             known_issues: |
-                - Extrapolates one day to a year (volatile day = misleading APY)
-                - Alpha APY ≠ TAO APY (alpha price fluctuates)
-                - Does not subtract per-validator commission (reports gross pool APY)
-                - bittensor.ai headline 'staker APY' includes price appreciation (higher than this)
+                - Extrapolates one day to a year; compounding not included
+                - Alpha-denominated: alpha price changes against TAO are not included
+                - avg_delegate_take is an average; real take depends on the validator chosen
             validated_against: |
-                - Taostats compound formula (±20% tolerance) — scripts/archive/validate_formulas.py
-                - Live chain metagraph (5 subnets, ±10%) — 2026-06-03
-                - bittensor.ai per-staker simulation (SN44: 82-100% range matches)
+                - tests/fixtures/chain_golden.json: root proportion and validator share
+                  match Taostats for SN1 and SN95 (2026-12-15)
+
+        Returns:
+            {"gross_percent", "net_percent"}, both 0.0 for degenerate inputs.
         """
-        if pool_tao_liquidity <= 0 or alpha_price <= 0 or total_validator_emission_daily <= 0:
-            return 0.0
-        pool_alpha = pool_tao_liquidity / alpha_price
-        if pool_alpha < 100.0:
-            return 0.0
-        daily_yield_rate = total_validator_emission_daily / pool_alpha
-        return daily_yield_rate * 365 * 100
+        zero = {"gross_percent": 0.0, "net_percent": 0.0}
+        if validator_emission_daily <= 0 or alpha_staked_validators < 100.0:
+            return zero  # under 100 alpha staked the ratio is meaningless
+        alpha_share = 1.0 - min(1.0, max(0.0, root_proportion))
+        if alpha_share <= 0:
+            return zero
+        gross = validator_emission_daily * alpha_share / alpha_staked_validators * 365 * 100
+        take = min(1.0, max(0.0, avg_delegate_take))
+        return {"gross_percent": gross, "net_percent": gross * (1.0 - take)}
 
     # =========================================================================
     # Net TAO Flow (30-day EMA)
@@ -1287,6 +1300,7 @@ class MetricsEngine:
         pool_depth_tao: float,
         self_mining_risk: float,
         net_flow_ema: float = 0.0,
+        incentive_burn: float = 0.0,
     ) -> float:
         """Compute risk-adjusted attractiveness score.
 
@@ -1303,7 +1317,7 @@ class MetricsEngine:
                 emission_score = min(emission_share / 0.02, 1.0)  (2% share = max)
                 depth_score = min(pool_depth_tao / 20000, 1.0)  (20k TAO = deep)
                 raw = yield×0.30 + flow×0.25 + emission×0.25 + depth×0.20
-                score = raw × (1.0 - self_mining_risk)
+                score = raw × (1.0 - max(self_mining_risk, incentive_burn))
             output_range: "[0.0, 1.0]"
         """
         import math
@@ -1324,8 +1338,11 @@ class MetricsEngine:
         raw = (yield_score * 0.30 + flow_score * 0.25 +
                emission_score * 0.25 + depth_score * 0.20)
 
-        # Multiplicative self-mining penalty
-        penalty = 1.0 - min(max(self_mining_risk, 0.0), 1.0)
+        # Multiplicative penalty for the larger of the two control risks. Using
+        # the maximum, not the sum, avoids double-counting a subnet whose owner
+        # is also self-mining: either way the yield is not open to competition.
+        risk = max(self_mining_risk, incentive_burn, 0.0)
+        penalty = 1.0 - min(risk, 1.0)
 
         return max(0.0, min(1.0, raw * penalty))
 
@@ -1475,112 +1492,47 @@ class MetricsEngine:
 
 
     # =========================================================================
-    # Owner-Concentration Signal
+    # Incentive Burn
     # =========================================================================
 
     @staticmethod
-    def compute_owner_concentration(
-        owner_coldkey: str, neurons: list[Neuron]
-    ) -> dict:
-        """Detect when subnet owner captures miner emission via their own coldkey.
+    def compute_incentive_burn(owner_hotkey: str, neurons: list[Neuron]) -> dict:
+        """Measure the share of miner incentive that the chain burns.
 
         Metric:
-            name: Owner Concentration
-            status: HYPOTHESIS
+            name: Incentive Burn
+            status: PROVEN
             hypothesis: |
-                When the subnet owner's coldkey is also an earning miner's coldkey,
-                the owner captures miner emission directly. This pattern (found on SN95)
-                differs from self-mining: validators may be independent, but the owner
-                still monopolizes miner rewards using proprietary software that locks
-                out competition.
+                When miner incentive is assigned to the subnet owner's hotkey, the
+                chain burns it instead of paying a miner. Taostats shows this as
+                "Incentive Burn". A high burn means little or nothing reaches miners
+                (SN95: 100%, SN1: about 52%).
             formula: |
-                owner_miners = neurons where coldkey == owner_coldkey AND emission > 0
-                total_miner_emission = sum(emission for earning miners)
-                owner_emission = sum(emission for owner_miners)
-                owner_emission_share = owner_emission / total_miner_emission
-                risk_score = owner_emission_share (linear: 100% capture = 1.0 risk)
-            usefulness_mining: Avoid subnets where owner locks out competition
-            usefulness_staking: Informational — owner-controlled subnets may be stable but not open
-            usefulness_risk: Distinguishes closed/proprietary subnets from open competition
-            output_range: "risk_score: [0.0, 1.0]; owner_emission_share: [0.0, 1.0]"
-            known_issues: |
-                - Cannot detect if owner uses a DIFFERENT coldkey for mining (requires
-                  off-chain analysis or wallet graph)
-                - Legitimate bootstrap phase may show owner mining temporarily
-            assumptions: |
-                - Subnet owner coldkey from chain (SubnetOwner query) is accurate
-                - Higher owner_emission_share = less open competition = higher risk
+                burn_share = incentive of the neuron whose hotkey == SubnetOwnerHotkey
+            output_range: "burn_share: [0.0, 1.0]"
             validated_against: |
-                - SN95: owner == sole earning miner, expected risk_score ~1.0
-
-        Args:
-            owner_coldkey: The subnet owner's SS58 coldkey address from chain.
-            neurons: All neurons in the subnet.
+                - Taostats Incentive Burn: SN1 52.2%, SN95 100% (2026-12-15),
+                  tests/unit/test_golden_chain.py
 
         Returns:
-            Dict with risk_score [0.0, 1.0], owner_is_mining bool,
-            owner_emission_share [0.0, 1.0], owner_miners_count, and signals list.
+            {"burn_share", "burn_uid" (or None), "is_burning" (share >= 0.5)}.
         """
-        default = {
-            "risk_score": 0.0,
-            "owner_is_mining": False,
-            "owner_emission_share": 0.0,
-            "owner_miners_count": 0,
-            "earning_miners_total": 0,
-            "signals": [],
-        }
-
-        if not owner_coldkey or not neurons:
+        default = {"burn_share": 0.0, "burn_uid": None, "is_burning": False}
+        if not owner_hotkey or not neurons:
             return default
+        for n in neurons:
+            if n.hotkey == owner_hotkey:
+                share = min(1.0, max(0.0, n.incentive))
+                return {"burn_share": round(share, 4), "burn_uid": n.uid,
+                        "is_burning": share >= 0.5}
+        return default
 
-        # Identify earning miners (non-validators with emission > 0)
-        earning_miners = [
-            n for n in neurons
-            if n.emission > 0 and not n.is_validator
-        ]
-
-        if not earning_miners:
-            return default
-
-        # Find miners controlled by the owner's coldkey
-        owner_miners = [m for m in earning_miners if m.coldkey == owner_coldkey]
-
-        if not owner_miners:
-            return default
-
-        # Compute emission share captured by owner
-        total_miner_emission = sum(m.emission for m in earning_miners)
-        owner_emission = sum(m.emission for m in owner_miners)
-
-        if total_miner_emission <= 0:
-            return default
-
-        owner_emission_share = owner_emission / total_miner_emission
-
-        # Build signals
-        signals: list[str] = []
-        signals.append("owner_is_earning_miner")
-
-        if owner_emission_share >= 0.9:
-            signals.append("owner_dominates_emission")
-        elif owner_emission_share >= 0.5:
-            signals.append("owner_majority_emission")
-
-        if len(owner_miners) == len(earning_miners):
-            signals.append("owner_is_sole_earner")
-
-        # Risk score: linear with emission share
-        # Owner capturing 100% = risk 1.0, 50% = 0.5, etc.
-        risk_score = min(1.0, owner_emission_share)
-
-        return {
-            "risk_score": round(risk_score, 4),
-            "owner_is_mining": True,
-            "owner_emission_share": round(owner_emission_share, 4),
-            "owner_miners_count": len(owner_miners),
-            "earning_miners_total": len(earning_miners),
-            "signals": signals,
-        }
+    @staticmethod
+    def real_miners(owner_hotkey: str, neurons: list[Neuron]) -> list[Neuron]:
+        """Neurons that are not the burn neuron (the subnet owner's hotkey)."""
+        if not owner_hotkey:
+            return list(neurons)
+        return [n for n in neurons if n.hotkey != owner_hotkey]
 
     # =========================================================================
     # Price Trend Analysis (from Market Observer history)

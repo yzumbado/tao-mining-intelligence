@@ -72,10 +72,17 @@ class TestRewardModelProperties:
         assert gini < 0.5
 
     def test_fewer_than_3_active_is_unknown(self):
-        """Fewer than 3 active miners → UNKNOWN."""
-        emissions = [10.0, 5.0, 0.0, 0.0]  # Only 2 active
+        """Zero active miners → UNKNOWN (nothing to classify)."""
+        emissions = [0.0, 0.0, 0.0, 0.0]
         model, gini, top_3 = MetricsEngine.detect_reward_distribution_model(emissions)
         assert model == RewardModel.UNKNOWN
+
+    def test_one_or_two_active_is_winner_takes_all(self):
+        """One or two earning miners hold 100% of the miner emission → WTA."""
+        for emissions in ([10.0, 0.0, 0.0], [10.0, 5.0, 0.0, 0.0]):
+            model, gini, top_3 = MetricsEngine.detect_reward_distribution_model(emissions)
+            assert model == RewardModel.WINNER_TAKES_ALL
+            assert top_3 == 1.0
 
     @given(
         emissions=st.lists(

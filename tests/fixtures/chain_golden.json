@@ -1,0 +1,1011 @@
+{
+"_provenance": "Recorded from the Bittensor finney chain at the block shown per subnet, 2026-12-15. Taostats values were copied from taostats.io/subnets/<netuid> the same day.",
+"tao_root": 5693590.775475517,
+"tao_weight": 0.18,
+"subnets": {
+"1": {
+"block": 9731142,
+"tempo": 99,
+"price": 0.004902133,
+"tao_in": 19948.892826743,
+"alpha_in": 4069430.774938377,
+"alpha_out": 2510590.795878948,
+"owner_hotkey": "5HCFWvRqzSHWRPecN7q8J6c7aKQnrCZTMHstPv39xL1wgDHh",
+"neurons": [
+{
+"uid": 2,
+"hotkey": "hk1_2",
+"coldkey": "ck1_2",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 29.623517990112305,
+"alpha_stake": 29.623517990112305
+},
+{
+"uid": 5,
+"hotkey": "hk1_5",
+"coldkey": "ck1_5",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 2.9541256427764893,
+"alpha_stake": 2.9541256427764893
+},
+{
+"uid": 26,
+"hotkey": "hk1_26",
+"coldkey": "ck1_26",
+"incentive": 0.0,
+"dividends": 0.0798352062702179,
+"emission": 3.240586996078491,
+"stake": 202913.03125,
+"alpha_stake": 20343.2734375
+},
+{
+"uid": 28,
+"hotkey": "hk1_28",
+"coldkey": "ck1_28",
+"incentive": 0.0,
+"dividends": 0.012924391776323318,
+"emission": 0.5247588753700256,
+"stake": 32650.787109375,
+"alpha_stake": 4371.4150390625
+},
+{
+"uid": 30,
+"hotkey": "hk1_30",
+"coldkey": "ck1_30",
+"incentive": 0.0,
+"dividends": 0.009842068888247013,
+"emission": 0.39980757236480713,
+"stake": 25344.904296875,
+"alpha_stake": 1133.796142578125
+},
+{
+"uid": 37,
+"hotkey": "hk1_37",
+"coldkey": "ck1_37",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 10.508584022521973,
+"alpha_stake": 10.508584022521973
+},
+{
+"uid": 45,
+"hotkey": "hk1_45",
+"coldkey": "ck1_45",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 7.975088596343994,
+"alpha_stake": 7.975088596343994
+},
+{
+"uid": 52,
+"hotkey": "hk1_52",
+"coldkey": "ck1_52",
+"incentive": 0.0,
+"dividends": 0.012283512391149998,
+"emission": 0.49914246797561646,
+"stake": 31365.322265625,
+"alpha_stake": 10163.513671875
+},
+{
+"uid": 53,
+"hotkey": "hk1_53",
+"coldkey": "ck1_53",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 6.86701774597168,
+"alpha_stake": 6.86701774597168
+},
+{
+"uid": 65,
+"hotkey": "hk1_65",
+"coldkey": "ck1_65",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 1003.1196899414062,
+"alpha_stake": 1003.1196899414062
+},
+{
+"uid": 71,
+"hotkey": "hk1_71",
+"coldkey": "ck1_71",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 6.554521560668945,
+"alpha_stake": 6.554521560668945
+},
+{
+"uid": 72,
+"hotkey": "hk1_72",
+"coldkey": "ck1_72",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 421.7245788574219,
+"alpha_stake": 421.7245788574219
+},
+{
+"uid": 96,
+"hotkey": "hk1_96",
+"coldkey": "ck1_96",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 35.42356491088867,
+"alpha_stake": 35.42356491088867
+},
+{
+"uid": 100,
+"hotkey": "hk1_100",
+"coldkey": "ck1_100",
+"incentive": 0.09988556057214737,
+"dividends": 0.0,
+"emission": 4.054635524749756,
+"stake": 15.459545135498047,
+"alpha_stake": 15.459545135498047
+},
+{
+"uid": 129,
+"hotkey": "hk1_129",
+"coldkey": "ck1_129",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 7.999999773744548e-09,
+"alpha_stake": 7.999999773744548e-09
+},
+{
+"uid": 138,
+"hotkey": "hk1_138",
+"coldkey": "ck1_138",
+"incentive": 0.0,
+"dividends": 0.00041199359111487865,
+"emission": 0.01686870865523815,
+"stake": 1201.857666015625,
+"alpha_stake": 418.0762939453125
+},
+{
+"uid": 155,
+"hotkey": "hk1_155",
+"coldkey": "ck1_155",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.004279751796275377,
+"alpha_stake": 0.004279751796275377
+},
+{
+"uid": 160,
+"hotkey": "hk1_160",
+"coldkey": "ck1_160",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 3.62559175491333,
+"alpha_stake": 3.62559175491333
+},
+{
+"uid": 194,
+"hotkey": "hk1_194",
+"coldkey": "ck1_194",
+"incentive": 0.1893644630908966,
+"dividends": 0.0,
+"emission": 7.686578750610352,
+"stake": 173.1990966796875,
+"alpha_stake": 173.1990966796875
+},
+{
+"uid": 197,
+"hotkey": "hk1_197",
+"coldkey": "ck1_197",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 3.3662514686584473,
+"alpha_stake": 3.3662514686584473
+},
+{
+"uid": 203,
+"hotkey": "hk1_203",
+"coldkey": "ck1_203",
+"incentive": 0.0,
+"dividends": 0.0005645838100463152,
+"emission": 0.023266419768333435,
+"stake": 1684.474853515625,
+"alpha_stake": 29.9106502532959
+},
+{
+"uid": 204,
+"hotkey": "hk1_204",
+"coldkey": "ck1_204",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 5.8411998907104135e-05,
+"alpha_stake": 5.8411998907104135e-05
+},
+{
+"uid": 212,
+"hotkey": "hk1_212",
+"coldkey": "ck1_212",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 398.98980712890625,
+"alpha_stake": 398.98980712890625
+},
+{
+"uid": 226,
+"hotkey": "hk1_226",
+"coldkey": "ck1_226",
+"incentive": 0.0,
+"dividends": 0.017959868535399437,
+"emission": 0.7292453646659851,
+"stake": 44187.80859375,
+"alpha_stake": 11569.54296875
+},
+{
+"uid": 227,
+"hotkey": "hk1_227",
+"coldkey": "ck1_227",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 121.8402328491211,
+"alpha_stake": 121.8402328491211
+},
+{
+"uid": 231,
+"hotkey": "hk1_231",
+"coldkey": "ck1_231",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 3.6066184043884277,
+"alpha_stake": 3.6066184043884277
+},
+{
+"uid": 238,
+"hotkey": "hk1_238",
+"coldkey": "ck1_238",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 591.7791137695312,
+"alpha_stake": 591.7791137695312
+},
+{
+"uid": 239,
+"hotkey": "hk1_239",
+"coldkey": "ck1_239",
+"incentive": 0.18629740178585052,
+"dividends": 0.0,
+"emission": 7.5619988441467285,
+"stake": 153.43319702148438,
+"alpha_stake": 153.43319702148438
+},
+{
+"uid": 240,
+"hotkey": "hk1_240",
+"coldkey": "ck1_240",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 7.353151798248291,
+"alpha_stake": 7.353151798248291
+},
+{
+"uid": 248,
+"hotkey": "5HCFWvRqzSHWRPecN7q8J6c7aKQnrCZTMHstPv39xL1wgDHh",
+"coldkey": "ck1_248",
+"incentive": 0.5244220495223999,
+"dividends": 0.0,
+"emission": 21.28701400756836,
+"stake": 27756.86328125,
+"alpha_stake": 14829.0205078125
+},
+{
+"uid": 252,
+"hotkey": "hk1_252",
+"coldkey": "ck1_252",
+"incentive": 0.0,
+"dividends": 0.7735713720321655,
+"emission": 31.399593353271484,
+"stake": 1836832.625,
+"alpha_stake": 1268282.75
+},
+{
+"uid": 253,
+"hotkey": "hk1_253",
+"coldkey": "ck1_253",
+"incentive": 0.0,
+"dividends": 0.09254597127437592,
+"emission": 3.7569568157196045,
+"stake": 222073.9375,
+"alpha_stake": 73799.2265625
+}
+],
+"n_total": 256,
+"taostats": {
+"root_proportion_pct": 13.48,
+"incentive_burn_pct": 52.2,
+"vali_alpha_pct": 35.47,
+"vali_root_pct": 5.53,
+"validator_tao_per_day": 14.47,
+"miner_tao_per_day": 6.92,
+"alpha_staked_m": 1.43
+}
+},
+"64": {
+"block": 9731143,
+"tempo": 360,
+"price": 0.056386026,
+"tao_in": 185852.467239563,
+"alpha_in": 3296073.186102358,
+"alpha_out": 3647427.232506804,
+"owner_hotkey": "5CS3g6nVJM6ouns8n9buN9CzFf2C1YDHVcVGRcxoirKs2xbV",
+"neurons": [
+{
+"uid": 1,
+"hotkey": "hk64_1",
+"coldkey": "ck64_1",
+"incentive": 0.0,
+"dividends": 0.27710384130477905,
+"emission": 40.90191650390625,
+"stake": 1024073.125,
+"alpha_stake": 781221.5625
+},
+{
+"uid": 6,
+"hotkey": "hk64_6",
+"coldkey": "ck64_6",
+"incentive": 0.0,
+"dividends": 0.003356984816491604,
+"emission": 0.4969475567340851,
+"stake": 12446.2177734375,
+"alpha_stake": 6159.5009765625
+},
+{
+"uid": 8,
+"hotkey": "hk64_8",
+"coldkey": "ck64_8",
+"incentive": 0.03968871757388115,
+"dividends": 0.0,
+"emission": 5.8588128089904785,
+"stake": 155.96055603027344,
+"alpha_stake": 155.96055603027344
+},
+{
+"uid": 14,
+"hotkey": "hk64_14",
+"coldkey": "ck64_14",
+"incentive": 0.10624857246875763,
+"dividends": 0.0,
+"emission": 15.684004783630371,
+"stake": 0.0,
+"alpha_stake": 0.0
+},
+{
+"uid": 21,
+"hotkey": "hk64_21",
+"coldkey": "ck64_21",
+"incentive": 0.10936141014099121,
+"dividends": 0.0,
+"emission": 16.14307403564453,
+"stake": 653.6848754882812,
+"alpha_stake": 653.6848754882812
+},
+{
+"uid": 26,
+"hotkey": "hk64_26",
+"coldkey": "ck64_26",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 6.026700066286139e-05,
+"alpha_stake": 6.026700066286139e-05
+},
+{
+"uid": 29,
+"hotkey": "hk64_29",
+"coldkey": "ck64_29",
+"incentive": 0.013702602125704288,
+"dividends": 0.0,
+"emission": 2.0246498584747314,
+"stake": 1478.572265625,
+"alpha_stake": 1478.572265625
+},
+{
+"uid": 38,
+"hotkey": "hk64_38",
+"coldkey": "ck64_38",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.31435084342956543,
+"alpha_stake": 0.31435084342956543
+},
+{
+"uid": 46,
+"hotkey": "hk64_46",
+"coldkey": "ck64_46",
+"incentive": 0.0,
+"dividends": 0.08938734978437424,
+"emission": 13.195311546325684,
+"stake": 330810.4375,
+"alpha_stake": 182533.546875
+},
+{
+"uid": 52,
+"hotkey": "hk64_52",
+"coldkey": "ck64_52",
+"incentive": 0.10551613569259644,
+"dividends": 0.0,
+"emission": 15.575942039489746,
+"stake": 0.0,
+"alpha_stake": 0.0
+},
+{
+"uid": 59,
+"hotkey": "5CS3g6nVJM6ouns8n9buN9CzFf2C1YDHVcVGRcxoirKs2xbV",
+"coldkey": "ck64_59",
+"incentive": 0.0,
+"dividends": 0.23126573860645294,
+"emission": 34.13520050048828,
+"stake": 859568.4375,
+"alpha_stake": 809010.8125
+},
+{
+"uid": 61,
+"hotkey": "hk64_61",
+"coldkey": "ck64_61",
+"incentive": 0.0,
+"dividends": 0.0787060335278511,
+"emission": 11.61913013458252,
+"stake": 291650.3125,
+"alpha_stake": 109080.5546875
+},
+{
+"uid": 66,
+"hotkey": "hk64_66",
+"coldkey": "ck64_66",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.8140272498130798,
+"alpha_stake": 0.8140272498130798
+},
+{
+"uid": 70,
+"hotkey": "hk64_70",
+"coldkey": "ck64_70",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.0018614140572026372,
+"alpha_stake": 0.0018614140572026372
+},
+{
+"uid": 71,
+"hotkey": "hk64_71",
+"coldkey": "ck64_71",
+"incentive": 0.0,
+"dividends": 0.012634470127522945,
+"emission": 1.866692304611206,
+"stake": 46849.7734375,
+"alpha_stake": 35943.01953125
+},
+{
+"uid": 72,
+"hotkey": "hk64_72",
+"coldkey": "ck64_72",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 26.301340103149414,
+"alpha_stake": 26.301340103149414
+},
+{
+"uid": 73,
+"hotkey": "hk64_73",
+"coldkey": "ck64_73",
+"incentive": 0.042267490178346634,
+"dividends": 0.0,
+"emission": 6.2391767501831055,
+"stake": 1979.6844482421875,
+"alpha_stake": 1979.6844482421875
+},
+{
+"uid": 76,
+"hotkey": "hk64_76",
+"coldkey": "ck64_76",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 1098.4840087890625,
+"alpha_stake": 1098.4840087890625
+},
+{
+"uid": 82,
+"hotkey": "hk64_82",
+"coldkey": "ck64_82",
+"incentive": 0.03968871757388115,
+"dividends": 0.0,
+"emission": 5.8588128089904785,
+"stake": 2728.993896484375,
+"alpha_stake": 2728.993896484375
+},
+{
+"uid": 84,
+"hotkey": "hk64_84",
+"coldkey": "ck64_84",
+"incentive": 0.0,
+"dividends": 0.0034637979697436094,
+"emission": 0.5125800967216492,
+"stake": 12889.5458984375,
+"alpha_stake": 9580.41796875
+},
+{
+"uid": 92,
+"hotkey": "hk64_92",
+"coldkey": "ck64_92",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 3.481156826019287,
+"alpha_stake": 3.481156826019287
+},
+{
+"uid": 97,
+"hotkey": "hk64_97",
+"coldkey": "ck64_97",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.6159712672233582,
+"alpha_stake": 0.6159712672233582
+},
+{
+"uid": 110,
+"hotkey": "hk64_110",
+"coldkey": "ck64_110",
+"incentive": 0.013397421687841415,
+"dividends": 0.0,
+"emission": 1.9777295589447021,
+"stake": 29.988245010375977,
+"alpha_stake": 29.988245010375977
+},
+{
+"uid": 122,
+"hotkey": "hk64_122",
+"coldkey": "ck64_122",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 1706.7537841796875,
+"alpha_stake": 1706.7537841796875
+},
+{
+"uid": 125,
+"hotkey": "hk64_125",
+"coldkey": "ck64_125",
+"incentive": 0.025803005322813988,
+"dividends": 0.0,
+"emission": 3.808919906616211,
+"stake": 0.0,
+"alpha_stake": 0.0
+},
+{
+"uid": 130,
+"hotkey": "hk64_130",
+"coldkey": "ck64_130",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 4.072199953952804e-05,
+"alpha_stake": 4.072199953952804e-05
+},
+{
+"uid": 145,
+"hotkey": "hk64_145",
+"coldkey": "ck64_145",
+"incentive": 0.08395513892173767,
+"dividends": 0.0,
+"emission": 12.393224716186523,
+"stake": 614.6661987304688,
+"alpha_stake": 614.6661987304688
+},
+{
+"uid": 147,
+"hotkey": "hk64_147",
+"coldkey": "ck64_147",
+"incentive": 0.0,
+"dividends": 0.00587472366169095,
+"emission": 0.8680747747421265,
+"stake": 21825.142578125,
+"alpha_stake": 30.40606689453125
+},
+{
+"uid": 153,
+"hotkey": "hk64_153",
+"coldkey": "ck64_153",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 74.90821838378906,
+"alpha_stake": 74.90821838378906
+},
+{
+"uid": 157,
+"hotkey": "hk64_157",
+"coldkey": "ck64_157",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 4.3973999709123746e-05,
+"alpha_stake": 4.3973999709123746e-05
+},
+{
+"uid": 158,
+"hotkey": "hk64_158",
+"coldkey": "ck64_158",
+"incentive": 0.0,
+"dividends": 0.0005798428319394588,
+"emission": 0.08758421242237091,
+"stake": 2297.181396484375,
+"alpha_stake": 1291.608642578125
+},
+{
+"uid": 162,
+"hotkey": "hk64_162",
+"coldkey": "ck64_162",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.10139886289834976,
+"alpha_stake": 0.10139886289834976
+},
+{
+"uid": 163,
+"hotkey": "hk64_163",
+"coldkey": "ck64_163",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 10.183756828308105,
+"alpha_stake": 10.183756828308105
+},
+{
+"uid": 178,
+"hotkey": "hk64_178",
+"coldkey": "ck64_178",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.7051640152931213,
+"alpha_stake": 0.7051640152931213
+},
+{
+"uid": 183,
+"hotkey": "hk64_183",
+"coldkey": "ck64_183",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 26.379932403564453,
+"alpha_stake": 26.379932403564453
+},
+{
+"uid": 194,
+"hotkey": "hk64_194",
+"coldkey": "ck64_194",
+"incentive": 0.13006789982318878,
+"dividends": 0.0,
+"emission": 19.199129104614258,
+"stake": 2133.8935546875,
+"alpha_stake": 2133.8935546875
+},
+{
+"uid": 205,
+"hotkey": "hk64_205",
+"coldkey": "ck64_205",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 944.0523071289062,
+"alpha_stake": 745.815673828125
+},
+{
+"uid": 207,
+"hotkey": "hk64_207",
+"coldkey": "ck64_207",
+"incentive": 0.1423666775226593,
+"dividends": 0.0,
+"emission": 21.013444900512695,
+"stake": 182.20748901367188,
+"alpha_stake": 182.20748901367188
+},
+{
+"uid": 208,
+"hotkey": "hk64_208",
+"coldkey": "ck64_208",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 126.92988586425781,
+"alpha_stake": 126.92988586425781
+},
+{
+"uid": 216,
+"hotkey": "hk64_216",
+"coldkey": "ck64_216",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.10861410200595856,
+"alpha_stake": 0.10861410200595856
+},
+{
+"uid": 220,
+"hotkey": "hk64_220",
+"coldkey": "ck64_220",
+"incentive": 0.0,
+"dividends": 0.0012664988171309233,
+"emission": 0.1875644475221634,
+"stake": 4814.6318359375,
+"alpha_stake": 2752.10009765625
+},
+{
+"uid": 225,
+"hotkey": "hk64_225",
+"coldkey": "ck64_225",
+"incentive": 0.0,
+"dividends": 0.00886549148708582,
+"emission": 1.3086776733398438,
+"stake": 32923.5546875,
+"alpha_stake": 14891.9541015625
+},
+{
+"uid": 228,
+"hotkey": "hk64_228",
+"coldkey": "ck64_228",
+"incentive": 0.03840695694088936,
+"dividends": 0.0,
+"emission": 5.669193744659424,
+"stake": 1658.23486328125,
+"alpha_stake": 1658.23486328125
+},
+{
+"uid": 229,
+"hotkey": "hk64_229",
+"coldkey": "ck64_229",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 0.19243991374969482,
+"alpha_stake": 0.19243991374969482
+},
+{
+"uid": 234,
+"hotkey": "hk64_234",
+"coldkey": "ck64_234",
+"incentive": 0.0,
+"dividends": 0.005188067443668842,
+"emission": 0.76590496301651,
+"stake": 19252.4453125,
+"alpha_stake": 11002.3173828125
+},
+{
+"uid": 235,
+"hotkey": "hk64_235",
+"coldkey": "ck64_235",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 9.683954238891602,
+"alpha_stake": 9.683954238891602
+},
+{
+"uid": 240,
+"hotkey": "hk64_240",
+"coldkey": "ck64_240",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 2.1163787841796875,
+"alpha_stake": 2.1163787841796875
+},
+{
+"uid": 252,
+"hotkey": "hk64_252",
+"coldkey": "ck64_252",
+"incentive": 0.0,
+"dividends": 0.28220033645629883,
+"emission": 41.65523910522461,
+"stake": 1040936.3125,
+"alpha_stake": 722441.875
+},
+{
+"uid": 254,
+"hotkey": "hk64_254",
+"coldkey": "ck64_254",
+"incentive": 0.10943770408630371,
+"dividends": 0.0,
+"emission": 16.154708862304688,
+"stake": 4152.00439453125,
+"alpha_stake": 4152.00439453125
+}
+],
+"n_total": 256
+},
+"95": {
+"block": 9731143,
+"tempo": 360,
+"price": 0.012871032,
+"tao_in": 15076.07383205,
+"alpha_in": 1171318.146706217,
+"alpha_out": 3101308.81463146,
+"owner_hotkey": "5ExqqyEBXLpGwqy6sSVrauozhcyAKBaMz1y5x9wAYSk7n7HP",
+"neurons": [
+{
+"uid": 0,
+"hotkey": "5ExqqyEBXLpGwqy6sSVrauozhcyAKBaMz1y5x9wAYSk7n7HP",
+"coldkey": "ck95_0",
+"incentive": 1.0,
+"dividends": 0.0,
+"emission": 147.600830078125,
+"stake": 600577.6875,
+"alpha_stake": 587848.4375
+},
+{
+"uid": 35,
+"hotkey": "hk95_35",
+"coldkey": "ck95_35",
+"incentive": 0.0,
+"dividends": 0.0802166759967804,
+"emission": 11.841100692749023,
+"stake": 165227.71875,
+"alpha_stake": 121982.25
+},
+{
+"uid": 76,
+"hotkey": "hk95_76",
+"coldkey": "ck95_76",
+"incentive": 0.0,
+"dividends": 0.09289692342281342,
+"emission": 13.712285995483398,
+"stake": 191700.015625,
+"alpha_stake": 9130.255859375
+},
+{
+"uid": 80,
+"hotkey": "hk95_80",
+"coldkey": "ck95_80",
+"incentive": 0.0,
+"dividends": 0.0,
+"emission": 0.0,
+"stake": 383.17303466796875,
+"alpha_stake": 33.12904357910156
+},
+{
+"uid": 94,
+"hotkey": "hk95_94",
+"coldkey": "ck95_94",
+"incentive": 0.0,
+"dividends": 0.014435035176575184,
+"emission": 2.1323652267456055,
+"stake": 29841.955078125,
+"alpha_stake": 1562.5838623046875
+},
+{
+"uid": 100,
+"hotkey": "hk95_100",
+"coldkey": "ck95_100",
+"incentive": 0.0,
+"dividends": 0.0013122758828103542,
+"emission": 0.19369389116764069,
+"stake": 2722.11083984375,
+"alpha_stake": 1589.5206298828125
+},
+{
+"uid": 101,
+"hotkey": "hk95_101",
+"coldkey": "ck95_101",
+"incentive": 0.0,
+"dividends": 0.027466239407658577,
+"emission": 4.054390907287598,
+"stake": 56651.453125,
+"alpha_stake": 18891.740234375
+},
+{
+"uid": 103,
+"hotkey": "hk95_103",
+"coldkey": "ck95_103",
+"incentive": 0.0,
+"dividends": 0.004531929735094309,
+"emission": 0.6701480150222778,
+"stake": 9434.3251953125,
+"alpha_stake": 4277.99560546875
+},
+{
+"uid": 107,
+"hotkey": "hk95_107",
+"coldkey": "ck95_107",
+"incentive": 0.0,
+"dividends": 0.001632715342566371,
+"emission": 0.24229201674461365,
+"stake": 3478.157958984375,
+"alpha_stake": 169.02951049804688
+},
+{
+"uid": 110,
+"hotkey": "hk95_110",
+"coldkey": "ck95_110",
+"incentive": 0.0,
+"dividends": 0.004165713209658861,
+"emission": 0.6154446005821228,
+"stake": 10948.49609375,
+"alpha_stake": 1194.85888671875
+},
+{
+"uid": 136,
+"hotkey": "hk95_136",
+"coldkey": "ck95_136",
+"incentive": 0.0,
+"dividends": 0.1110551580786705,
+"emission": 16.392166137695312,
+"stake": 228761.796875,
+"alpha_stake": 80487.0859375
+},
+{
+"uid": 166,
+"hotkey": "hk95_166",
+"coldkey": "ck95_166",
+"incentive": 0.0,
+"dividends": 0.004776074085384607,
+"emission": 0.706619918346405,
+"stake": 9955.169921875,
+"alpha_stake": 4317.68017578125
+},
+{
+"uid": 171,
+"hotkey": "hk95_171",
+"coldkey": "ck95_171",
+"incentive": 0.0,
+"dividends": 0.011947814375162125,
+"emission": 1.7647676467895508,
+"stake": 24598.03515625,
+"alpha_stake": 3396.226806640625
+},
+{
+"uid": 225,
+"hotkey": "hk95_225",
+"coldkey": "ck95_225",
+"incentive": 0.0,
+"dividends": 0.6454871296882629,
+"emission": 95.27555084228516,
+"stake": 1319415.375,
+"alpha_stake": 808436.625
+}
+],
+"n_total": 256,
+"taostats": {
+"root_proportion_pct": 19.35,
+"incentive_burn_pct": 100.0,
+"vali_alpha_pct": 33.07,
+"vali_root_pct": 7.93,
+"validator_tao_per_day": 38.0,
+"miner_tao_per_day": 0.0,
+"alpha_staked_m": 1.67
+}
+}
+}
+}

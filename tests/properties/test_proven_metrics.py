@@ -27,35 +27,37 @@ def _make_neuron(uid: int, coldkey: str = "5Cold", hotkey: str = "5Hot",
     )
 
 
-class TestRealAPYProperties:
-    """Real 1D APY computed from actual emission snapshots."""
+class TestAlphaAprProperties:
+    """Alpha APR from validator dividends, root share and alpha staked."""
 
     @given(
-        total_emission=st.floats(min_value=0.0, max_value=10000.0,
-                                 allow_nan=False, allow_infinity=False),
-        pool_tao=st.floats(min_value=100.0, max_value=1e6,
+        emission=st.floats(min_value=0.0, max_value=10000.0,
                            allow_nan=False, allow_infinity=False),
-        alpha_price=st.floats(min_value=0.001, max_value=10.0,
-                              allow_nan=False, allow_infinity=False),
+        staked=st.floats(min_value=0.0, max_value=1e8,
+                         allow_nan=False, allow_infinity=False),
+        root=st.floats(min_value=-1.0, max_value=2.0,
+                       allow_nan=False, allow_infinity=False),
+        take=st.floats(min_value=0.0, max_value=1.0,
+                       allow_nan=False, allow_infinity=False),
     )
     @settings(max_examples=200)
-    def test_apy_always_finite_and_non_negative(self, total_emission, pool_tao, alpha_price):
-        """APY must be finite and >= 0 when inputs are valid."""
-        result = MetricsEngine.compute_real_apy(total_emission, pool_tao, alpha_price)
-        assert result >= 0.0
-        assert result != float("inf")
+    def test_apr_finite_non_negative_and_net_not_above_gross(self, emission, staked, root, take):
+        r = MetricsEngine.compute_alpha_apr(emission, staked, root, take)
+        assert 0.0 <= r["net_percent"] <= r["gross_percent"]
+        assert r["gross_percent"] != float("inf")
 
-    def test_zero_emission_gives_zero_apy(self):
-        assert MetricsEngine.compute_real_apy(0.0, 1000.0, 0.05) == 0.0
+    def test_zero_emission_gives_zero_apr(self):
+        assert MetricsEngine.compute_alpha_apr(0.0, 1000.0, 0.1, 0.18)["gross_percent"] == 0.0
 
-    def test_low_pool_gives_zero_apy(self):
-        """Pool below threshold returns 0 (insufficient data guard)."""
-        assert MetricsEngine.compute_real_apy(100.0, 1.0, 0.05) == 0.0
-
-    def test_higher_emission_higher_apy(self):
-        low = MetricsEngine.compute_real_apy(10.0, 1000.0, 0.01)
-        high = MetricsEngine.compute_real_apy(20.0, 1000.0, 0.01)
+    def test_higher_emission_higher_apr(self):
+        low = MetricsEngine.compute_alpha_apr(10.0, 1000.0, 0.1, 0.18)["net_percent"]
+        high = MetricsEngine.compute_alpha_apr(20.0, 1000.0, 0.1, 0.18)["net_percent"]
         assert high > low
+
+    def test_more_root_share_lower_apr(self):
+        a = MetricsEngine.compute_alpha_apr(10.0, 1000.0, 0.1, 0.18)["gross_percent"]
+        b = MetricsEngine.compute_alpha_apr(10.0, 1000.0, 0.4, 0.18)["gross_percent"]
+        assert b < a
 
 
 class TestNetTaoFlowProperties:

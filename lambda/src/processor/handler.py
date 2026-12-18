@@ -109,6 +109,13 @@ def handle(event: dict, context: Any) -> dict:
         tempos_per_day = 7200.0 / tempo
         neurons = _build_neurons(neurons_raw, tempos_per_day)
 
+        # Chain-data supplies the subnet owner hotkey, whose neuron receives the
+        # burned share of miner incentive. It is excluded from miner statistics.
+        chain_data = _storage.read_snapshot(
+            _storage.get_date_path("raw/chain-data", date, netuid))
+        owner_hotkey = (chain_data or {}).get("data", {}).get("subnet_owner_hotkey", "")
+        miner_neurons = MetricsEngine.real_miners(owner_hotkey, neurons)
+
         # Compute all metrics
         metrics_computed = []
         current_block = snapshot.get("metadata", {}).get("source_block_number", 5000000)
@@ -124,11 +131,11 @@ def handle(event: dict, context: Any) -> dict:
         metrics_computed.append("deregistration_risk")
 
         # Competitive density
-        competitive_density = MetricsEngine.compute_competitive_density(neurons, max_uids)
+        competitive_density = MetricsEngine.compute_competitive_density(miner_neurons, max_uids)
         metrics_computed.append("competitive_density")
 
         # Reward distribution model
-        emissions = [n.emission for n in neurons if n.emission > 0]
+        emissions = _miner_emissions(miner_neurons)
         reward_model, gini, top_3 = MetricsEngine.detect_reward_distribution_model(emissions)
         metrics_computed.append("reward_distribution")
 
@@ -140,7 +147,7 @@ def handle(event: dict, context: Any) -> dict:
 
         # ROI estimate (emissions already converted to daily by _build_neurons)
         roi = MetricsEngine.compute_roi_estimates(
-            neurons, reg_cost_tao, alpha_price, pool_tao, historical_prices)
+            miner_neurons, reg_cost_tao, alpha_price, pool_tao, historical_prices)
         metrics_computed.append("roi_estimate")
 
         # Emission trend
@@ -171,8 +178,11 @@ def handle(event: dict, context: Any) -> dict:
         validators = [n for n in neurons if n.dividends > 0]
         total_val_emission = sum(v.emission for v in validators)
         total_val_stake = sum(v.alpha_stake for v in validators)  # for Net TAO Flow tracking
-        real_apy = MetricsEngine.compute_real_apy(
-            total_val_emission, pool_tao, alpha_price)
+        avg_take = (sum(v.delegate_take for v in validators) / len(validators)
+                    if validators else 0.18)
+        alpha_apr = MetricsEngine.compute_alpha_apr(
+            total_val_emission, total_val_stake, root_proportion, avg_take)
+        real_apy = alpha_apr["net_percent"]
         metrics_computed.append("real_apy")
 
         # Validator concentration risk (standalone metric for staking decisions)
@@ -188,12 +198,8 @@ def handle(event: dict, context: Any) -> dict:
         self_mining_risk = MetricsEngine.compute_self_mining_risk(neurons)
         metrics_computed.append("self_mining_risk")
 
-        # Owner-concentration signal (requires chain-data snapshot for subnet_owner)
-        chain_data = _storage.read_snapshot(
-            _storage.get_date_path("raw/chain-data", date, netuid))
-        owner_coldkey = (chain_data or {}).get("data", {}).get("subnet_owner", "")
-        owner_concentration = MetricsEngine.compute_owner_concentration(owner_coldkey, neurons)
-        metrics_computed.append("owner_concentration")
+        incentive_burn = MetricsEngine.compute_incentive_burn(owner_hotkey, neurons)
+        metrics_computed.append("incentive_burn")
 
         # Store derived metrics to S3
         derived_data = _build_derived_output(
@@ -201,8 +207,10 @@ def handle(event: dict, context: Any) -> dict:
             roi, reward_model, gini, top_3, taoflow, churn, validator_landscape,
             self_mining_risk=self_mining_risk,
             concentration_risk=concentration_risk,
-            owner_concentration=owner_concentration,
+            incentive_burn=incentive_burn,
             real_apy=real_apy,
+            alpha_apr_gross=alpha_apr["gross_percent"],
+            root_proportion=root_proportion,
             pool_tao_liquidity=pool_tao,
             registration_cost_tao=reg_cost_tao,
             source_block_number=current_block)
@@ -250,6 +258,20 @@ def handle(event: dict, context: Any) -> dict:
 # ---------------------------------------------------------------------------
 # Data extraction helpers
 # ---------------------------------------------------------------------------
+
+
+def _miner_emissions(neurons) -> list[float]:
+    """Emissions of earning miners only (incentive > 0, no dividends).
+
+    The reward distribution model describes how MINERS are paid. Validators
+    earn about half of a subnet's emission as dividends, so including them
+    inflates the Gini and mislabels the model (SN64 read TIERED, but its
+    miners alone are PROPORTIONAL).
+    """
+    return [
+        n.emission for n in neurons
+        if n.incentive > 0 and n.dividends == 0 and n.emission > 0
+    ]
 
 
 def _build_neurons(neurons_raw: list[dict], tempos_per_day: float):
@@ -378,8 +400,10 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
                           taoflow, churn, validator_landscape,
                           self_mining_risk: Optional[dict] = None,
                           concentration_risk: Optional[dict] = None,
-                          owner_concentration: Optional[dict] = None,
+                          incentive_burn: Optional[dict] = None,
                           real_apy: float = 0.0,
+                          alpha_apr_gross: float = 0.0,
+                          root_proportion: float = 0.0,
                           pool_tao_liquidity: float = 0.0,
                           registration_cost_tao: float = 0.0,
                           source_block_number: int = 0) -> dict:
@@ -450,8 +474,10 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
             },
             "self_mining_risk": self_mining_risk or {"risk_score": 0.0, "signals": []},
             "concentration_risk": concentration_risk or {"risk": 0.0, "tier": "healthy"},
-            "owner_concentration": owner_concentration or {"risk_score": 0.0, "owner_is_mining": False, "owner_emission_share": 0.0, "signals": []},
+            "incentive_burn": incentive_burn or {"burn_share": 0.0, "burn_uid": None, "is_burning": False},
             "real_apy_percent": real_apy,
+            "alpha_apr_gross_percent": alpha_apr_gross,
+            "root_proportion": root_proportion,
         },
     }
 

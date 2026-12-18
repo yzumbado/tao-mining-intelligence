@@ -718,15 +718,20 @@ class StateManager:
         }))
 
     def get_stake_history(self, netuid: int, days: int = 8) -> list[dict]:
-        """Get recent daily stake totals for a subnet (sorted ascending by date)."""
+        """Get the latest daily stake totals for a subnet (ascending by date).
+
+        Queries newest-first so Limit keeps the most recent days, then reverses
+        for the flow computation. The previous ascending query returned the
+        oldest days ever stored once history exceeded the limit.
+        """
         from boto3.dynamodb.conditions import Key as DDBKey
         try:
             resp = self._table.query(
                 KeyConditionExpression=DDBKey("PK").eq(f"STAKE_HISTORY#{netuid}"),
-                ScanIndexForward=True,
+                ScanIndexForward=False,
                 Limit=days,
             )
-            return resp.get("Items", [])
+            return list(reversed(resp.get("Items", [])))
         except Exception as e:
             logger.warning(f"DynamoDB read failed (returning empty): {e}")
             return []
