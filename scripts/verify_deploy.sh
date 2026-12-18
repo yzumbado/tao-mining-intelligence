@@ -81,7 +81,7 @@ checks=[
  ("raw pool_tao_liquidity > 0", raw.get("pool_tao_liquidity",0)>0, raw.get("pool_tao_liquidity")),
  ("derived pool_tao_liquidity > 0", roi.get("pool_tao_liquidity",0)>0, roi.get("pool_tao_liquidity")),
  ("derived registration_cost_tao > 0", roi.get("registration_cost_tao",0)>0, roi.get("registration_cost_tao")),
- ("derived net_tao_yield_per_day > 0", roi.get("net_tao_yield_per_day",0)>0, roi.get("net_tao_yield_per_day")),
+ ("derived net_tao_yield_per_day > 0 (0 allowed when incentive is fully burned)", roi.get("net_tao_yield_per_day",0)>0 or (oc or {}).get("burn_share",0)>=0.99, roi.get("net_tao_yield_per_day")),
  ("derived real_apy_percent > 0", der.get("real_apy_percent",0)>0, der.get("real_apy_percent")),
  ("incentive_burn present", oc is not None, oc),
  ("alpha_apr_gross_percent >= real_apy_percent", der.get("alpha_apr_gross_percent",0)>=der.get("real_apy_percent",0)>0, der.get("alpha_apr_gross_percent")),
