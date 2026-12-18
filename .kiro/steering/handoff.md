@@ -31,7 +31,7 @@ An autonomous pipeline that continuously collects Bittensor subnet data, compute
 
 **Long-term vision**: A 7-stage autonomous TAO machine that discovers opportunities, researches requirements, builds mining agents, tests strategies, deploys on-chain, and self-optimizes. See `kb/product-vision-roadmap.md` for the full roadmap.
 
-**Current stage**: Stage 1 (COLLECT) and Stage 2 (RESEARCH) are deployed. The ScaleType/zero-data bug and the cost guardrails were fixed and DEPLOYED on 2026-12-15 (312 tests). SN1 and SN95 were verified end to end with real values; the other subnets recover as each one's daily schedule fires, and rankings.json refreshes at the next Finalizer run. Next meaningful work after the 24-hour full-cycle check: Stage 3 (STRATEGIZE).
+**Current stage**: Stage 1 (COLLECT) and Stage 2 (RESEARCH) are deployed. The ScaleType/zero-data bug and the cost guardrails were fixed and DEPLOYED on 2026-12-15 (339 tests). SN1 and SN95 were verified end to end with real values; the other subnets recover as each one's daily schedule fires, and rankings.json refreshes at the next Finalizer run. Next meaningful work after the 24-hour full-cycle check: Stage 3 (STRATEGIZE).
 
 **Stage summary** (see `kb/product-vision-roadmap.md` for full detail):
 ```
@@ -296,7 +296,7 @@ The remaining subnets update as their schedules fire over ~24h.
 
 ### Completed:
 - ✅ All 5 development phases complete (SDK validation → core infra → metrics → handlers → site/deploy)
-- ✅ 312 tests passing locally (property, unit, integration, CDK)
+- ✅ 339 tests passing locally (property, unit, integration, CDK)
 - ✅ 17 metric algorithms + price trends, all cross-validated against live chain
 - ✅ Security hardening, SNS alerting, conformance post-conditions
 - ✅ AD18 independent refresh fully implemented (old batch model removed)
@@ -308,6 +308,40 @@ The remaining subnets update as their schedules fire over ~24h.
 - Smoke test script (E2E integration test covers this with moto)
 - JSON Schema files in config/schemas/ (outputs are validated by Pydantic models instead)
 - LLM-powered Subnet Researcher
+
+### Product review 2026-12-15 (math, process, tests)
+
+Full write-up: `math-and-test-review.html`. Verified against live chain data
+(`output/chain-check.json`): emission conversion (sum E x 7200 / tempo equals
+0.82 x 7200 alpha/day on 5 of 6 subnets), miner yield, pool alpha identity, owner
+concentration.
+
+Fixed in the working tree, NOT yet deployed (339 tests):
+- `get_stake_history` returned the OLDEST 8 days; it now returns the latest 8.
+- Attractiveness score is multiplied by `1 - max(self_mining_risk, incentive_burn)`.
+- Reward model is classified from earning miners only (`_miner_emissions`); 1-2
+  earners are WINNER_TAKES_ALL, none are UNKNOWN.
+- Finalizer publishes `ConformanceFindings`; alarm `tao-conformance-findings` replaces
+  the redundant `tao-finalizer-duration-high` (still 10 alarms).
+- Finalizer and Discovery error alarms now fire at 1 error (5 in 15 min was
+  unreachable at 2 runs/day and 1 run/hour).
+
+Implemented locally (tests pass, not deployed):
+- `real_apy_percent` is now NET alpha APR: (1 - root_proportion) x validator emission/day /
+  alpha staked on validators x 365, less the average delegate take. `alpha_apr_gross_percent`
+  and `root_proportion` are stored beside it. `MetricsEngine.compute_alpha_apr` replaces
+  `compute_real_apy`. Staking rankings use the same value (`net_apy_percent`, `gross_apr_percent`).
+- `owner_concentration` is replaced by `incentive_burn` (`compute_incentive_burn`): the
+  incentive of the neuron whose hotkey is `SubnetOwnerHotkey` (collector now stores
+  `subnet_owner_hotkey`). That neuron is excluded (`real_miners`) from ROI yield, reward
+  model and competitive density. Score penalty is `1 - max(self_mining_risk, incentive_burn)`.
+- Golden tests (`tests/unit/test_golden_chain.py`, fixture `tests/fixtures/chain_golden.json`)
+  pin root proportion, validator share, burn and APR to chain values and Taostats.
+- Flow signal measures alpha-stake compounding, not TAO flow; the chain's own
+  `SubnetEmaTaoFlow` is already collected and should replace it.
+- SN44: burn explains the zero yield; the extra 7.3% emission and 22 non-incentive
+  earners are still unexplained.
+- `validate_all_metrics.py` is circular (checks output against the same formulas).
 
 ### Open Bugs:
 - **Production economic data is zero** (ScaleType wrapper TypeError). Fixed locally,
@@ -385,7 +419,7 @@ The remaining subnets update as their schedules fire over ~24h.
 - [ ] Confirm S3 retention: raw 90d, derived metrics 180d, or export first
 - [ ] Review local diff, run `cdk diff`, deploy TaoPipeline from your terminal
 - [ ] Verify one full collection cycle: nonzero alpha/pool/yield/APY/reg cost,
-      non-empty staking rankings, owner_concentration present, no scale_info logs
+      non-empty staking rankings, incentive_burn present, no scale_info logs
 - [ ] Re-run cost and Free Tier audit after 7 days
 - [ ] Activate the `Project` cost allocation tag in Billing if tag-filtered budgets
       are desired
@@ -411,7 +445,7 @@ The remaining subnets update as their schedules fire over ~24h.
 # If setting up fresh: /opt/homebrew/bin/python3.12 -m venv .venv
 
 source .venv/bin/activate
-.venv/bin/pytest tests/ -v          # All 312 tests
+.venv/bin/pytest tests/ -v          # All 339 tests
 .venv/bin/pytest tests/properties/  # Property tests only
 .venv/bin/pytest tests/unit/        # Unit tests only
 .venv/bin/pytest tests/integration/ # E2E integration
@@ -422,3 +456,27 @@ python scripts/test_e2e_local.py    # Live chain test (needs internet)
 
 **To deploy**: See `kb/runbook-validation-deploy.md` for full deploy flow, prerequisites, and troubleshooting. Quick: `./scripts/deploy.sh` (checks prereqs, runs tests, validates, deploys CDK).
 
+
+
+## Status check 2026-12-18 (Fri 16:30 UTC)
+
+Live (deployed Dec 15 code): 141 subnets in rankings.json, generated 06:00 UTC; no zero or NaN
+in price, pool, registration cost or score; data age median 21 h. SN5 and SN123 stalled about
+45 h (cause not investigated; needs `scripts/aws_log_audit.sh` from the user's terminal).
+The site still shows the old APY (SN136 2,657%) and `owner_concentration`.
+
+Independent validation (read-only, public chain):
+- `scripts/validate_all_metrics.py` against live output: APY fails on 5/5 (expected, old formula
+  deployed); price drift 0.2% to 7.6% is data age, not a defect; SN44 density fails (see below).
+- `scripts/validate_chain_assumptions.py` (new, 15 subnets): 15/15 pass root proportion, burn,
+  APR re-derivation and validator share 0.50. Output in `output/chain-assumptions.json`.
+- Findings: (1) one epoch of emission is 0.72x to 1.11x of nominal, so yield and APR carry
+  10% to 25% noise per snapshot; average stored daily emission over 7 days (open).
+  (2) Competitive density counts non-validators with emission, so SN44 (13), SN51 (29) and
+  SN75 (74) neurons with incentive 0 and dividends 0 inflate it; recommend requiring
+  incentive > 0 (decision pending; probably the same neurons as SN44's unexplained 7.3% emission).
+  (3) The deploy gate's 2% price tolerance ignores data age.
+
+Pages updated: `status-2026-12-18.html` (new), banners on `apy-explained.html` and
+`math-and-test-review.html`. 353 tests pass. Nothing committed since `8e8f6cf`; nothing deployed.
+Next: user approves commit, deploy (`deploy.sh --skip-validation`, `verify_deploy.sh`), density decision.

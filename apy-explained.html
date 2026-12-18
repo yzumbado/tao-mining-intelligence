@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The APY problem, corrected</title>
+<style>
+  :root { --bg:#07111f; --panel2:#11243a; --ink:#e8f0fb; --muted:#9aacc4; --line:#24405d;
+          --cyan:#49d3c5; --blue:#69a7ff; --green:#62d98b; --amber:#ffc66d; --red:#ff7c86; --purple:#b89cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(circle at 8% 0%,rgba(73,211,197,.12),transparent 30rem),
+         radial-gradient(circle at 96% 5%,rgba(184,156,255,.10),transparent 30rem),var(--bg);
+         color:var(--ink); font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:0 28px 80px; }
+  header { padding:52px 0 28px; border-bottom:1px solid var(--line); }
+  .eyebrow { color:var(--cyan); font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+  h1 { font-size:clamp(30px,4.4vw,48px); line-height:1.1; margin:12px 0 12px; letter-spacing:-.03em; }
+  h2 { font-size:26px; margin:0 0 6px; letter-spacing:-.02em; } h3 { font-size:17px; margin:0 0 6px; }
+  p { margin:8px 0 12px; } section { padding-top:46px; }
+  .sub { color:var(--muted); font-size:17px; max-width:860px; } .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:linear-gradient(145deg,rgba(17,36,58,.96),rgba(13,27,45,.96)); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .grid { display:grid; gap:16px; } .g2 { grid-template-columns:repeat(2,1fr); } .g3 { grid-template-columns:repeat(3,1fr); }
+  .red{color:var(--red)} .green{color:var(--green)} .amber{color:var(--amber)} .cyan{color:var(--cyan)} .blue{color:var(--blue)}
+  .callout { border-left:4px solid var(--blue); background:rgba(105,167,255,.08); border-radius:10px; padding:14px 18px; margin:16px 0; }
+  .callout.r { border-left-color:var(--red); background:rgba(255,124,134,.08); }
+  .callout.g { border-left-color:var(--green); background:rgba(98,217,139,.08); }
+  .callout.a { border-left-color:var(--amber); background:rgba(255,198,109,.08); }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.92em; color:#c8e5ff; background:rgba(105,167,255,.08); padding:2px 5px; border-radius:5px; }
+  .badge { display:inline-block; border-radius:6px; padding:2px 8px; font-size:10px; font-weight:850; letter-spacing:.04em; text-transform:uppercase; border:1px solid; }
+  .b-green{background:rgba(98,217,139,.12);color:var(--green);border-color:rgba(98,217,139,.4)}
+  .b-amber{background:rgba(255,198,109,.12);color:var(--amber);border-color:rgba(255,198,109,.4)}
+  .b-red{background:rgba(255,124,134,.12);color:var(--red);border-color:rgba(255,124,134,.4)}
+  .b-blue{background:rgba(105,167,255,.12);color:var(--blue);border-color:rgba(105,167,255,.4)}
+  .flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr; gap:8px; align-items:stretch; }
+  .node { border:1px solid var(--line); border-radius:14px; background:var(--panel2); padding:14px; }
+  .node h3 { font-size:14px; } .node p { font-size:12px; color:var(--muted); margin:4px 0; }
+  .node .big { font-size:24px; font-weight:850; letter-spacing:-.02em; }
+  .arrow { display:grid; place-items:center; color:var(--cyan); font-size:24px; }
+  .bars { display:grid; gap:10px; }
+  .row { display:grid; grid-template-columns:250px 1fr 70px; gap:12px; align-items:center; font-size:13px; }
+  .bar { height:14px; border-radius:99px; background:#19314b; overflow:hidden; } .bar i { display:block; height:100%; border-radius:inherit; }
+  .i-red{background:linear-gradient(90deg,var(--red),#ff9f68)} .i-green{background:linear-gradient(90deg,var(--green),var(--cyan))} .i-amber{background:linear-gradient(90deg,var(--amber),#ffd9a0)}
+  .num { font-variant-numeric:tabular-nums; font-weight:750; text-align:right; }
+  .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:rgba(13,27,45,.65); }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:11px 12px; border-bottom:1px solid var(--line); }
+  td { padding:11px 12px; border-bottom:1px solid rgba(36,64,93,.55); vertical-align:top; } tr:last-child td { border-bottom:0; }
+  td.num { text-align:left; }
+  .opt { border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:14px 0; background:rgba(13,27,45,.7); }
+  .opt.rec { border-color:rgba(98,217,139,.6); box-shadow:0 0 0 1px rgba(98,217,139,.25) inset; }
+  .opt h3 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .pc { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:8px; font-size:13px; } .pc b { display:block; margin-bottom:2px; }
+  ul.t { margin:4px 0 0; padding-left:18px; } ul.t li { margin:3px 0; }
+  .footer { margin-top:50px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  @media (max-width:860px){ .g2,.g3,.pc{grid-template-columns:1fr} .flow{grid-template-columns:1fr} .arrow{transform:rotate(90deg);min-height:28px} .row{grid-template-columns:1fr 1fr 60px} }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="eyebrow">APY problem · corrected after the Taostats cross-check</div>
+  <h1>The pipeline divides by the wrong thing, and so did my first fix</h1>
+  <p class="sub">Your Taostats page for SN1 proved the pipeline's APY is wrong. It also proved the formula I proposed yesterday was wrong. This page shows what Taostats confirmed, the corrected formula, and the decision, which is now made: net in the main column, gross in the detail.</p>
+</div></header>
+
+<div class="wrap"><div style="margin:18px auto 0;border-left:4px solid #62d98b;background:rgba(98,217,139,.08);border-radius:10px;padding:12px 18px;font-size:14px"><b>Updated 2026-12-18.</b> The fixes described here are now implemented and tested locally (353 tests), and checked against the live chain on 15 subnets. They are not deployed yet. See <a href="status-2026-12-18.html" style="color:#69a7ff">status-2026-12-18.html</a>.</div></div>
+<main class="wrap">
+<section>
+  <h2>What the Taostats page confirmed</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Taostats SN1</th><th>Our independent value</th><th>Result</th></tr>
+    <tr><td>Price 0.004902, TAO in pool 19.95K, alpha in pool 4.07M</td><td class="num">0.004899, 19,942, 4,070,438</td><td><span class="badge b-green">Match</span></td></tr>
+    <tr><td>Total issued α6.58M</td><td class="num">6,579,953</td><td><span class="badge b-green">Match</span></td></tr>
+    <tr><td>Root proportion 13.48%</td><td class="num">13.48% (our collector's own formula)</td><td><span class="badge b-green">Exact</span></td></tr>
+    <tr><td>Validator split: Vali/Root 5.53% + Vali/Alpha 35.47% = 41%</td><td class="num">41% x 13.48% = 5.53%, 41% x 86.52% = 35.47%</td><td><span class="badge b-green">Exact</span></td></tr>
+    <tr><td>Alpha staked α1.43M</td><td class="num">1.408M across neurons, 1.390M on validators</td><td><span class="badge b-green">Match (within 1.5%)</span></td></tr>
+    <tr><td>Incentive Burn 52.20%</td><td class="num">Owner-hotkey neuron incentive 0.5220</td><td><span class="badge b-green">Exact</span></td></tr>
+  </table></div>
+  <p class="small muted" style="margin-top:10px">The page does not display an APY figure. What it gives is the emission split, which is enough to test the formula. I will ask you for one last reading at the end.</p>
+</section>
+
+<section>
+  <h2>Where my first answer went wrong</h2>
+  <div class="callout r"><strong>Retraction:</strong> I told you the right denominator was the validators' total stake weight (44.9% on SN1). That is wrong. The stake weight counts root TAO at about 42% of the total, but root stakers receive only <b>13.48%</b> of the dividends, because the chain divides root weight by root weight plus <i>all alpha ever issued</i>, including the AMM pool's alpha. Alpha stakers therefore keep 86.5% of the validator emission, and it is shared among a much smaller base, the alpha staked on validators.</div>
+  <div class="card">
+    <div class="flow">
+      <div class="node" style="border-color:rgba(98,217,139,.5)">
+        <h3>Validator emission</h3>
+        <div class="big green">2,952 alpha/day</div>
+        <p>41% of the 7,200 alpha emitted each day.</p>
+      </div>
+      <div class="arrow">&rarr;</div>
+      <div class="node" style="border-color:rgba(105,167,255,.6)">
+        <h3>Alpha stakers' part</h3>
+        <div class="big blue">2,554 alpha/day</div>
+        <p>2,952 x (1 - 13.48% root share). Taostats shows this as Vali/Alpha 35.47%.</p>
+      </div>
+      <div class="arrow">&divide;</div>
+      <div class="node" style="border-color:rgba(98,217,139,.6)">
+        <h3>Alpha staked on validators</h3>
+        <div class="big green">1,390,054</div>
+        <p>Result: 2,554 / 1,390,054 x 365 = <b>67.1% a year</b>, before validator take.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Four formulas, one subnet (SN1)</h2>
+  <div class="card"><div class="bars">
+    <div class="row"><span>Pipeline: divide by AMM pool alpha</span><div class="bar"><i class="i-red" style="width:34%"></i></div><span class="num red">26.5%</span></div>
+    <div class="row"><span>My first proposal: divide by stake weight</span><div class="bar"><i class="i-amber" style="width:58%"></i></div><span class="num amber">44.9%</span></div>
+    <div class="row"><span><b class="green">Corrected</b>: (1 - root share) x validator alpha / alpha staked</span><div class="bar"><i class="i-green" style="width:86.5%"></i></div><span class="num green">67.1%</span></div>
+    <div class="row"><span>Staking rankings today: no root share</span><div class="bar"><i class="i-amber" style="width:100%"></i></div><span class="num amber">77.6%</span></div>
+  </div></div>
+
+  <h3 style="margin-top:24px">All six subnets</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Subnet</th><th>Pipeline APY</th><th>Staking rankings</th><th>Root share</th><th>Corrected gross</th><th>Corrected, net of 18% take</th><th>Pipeline error</th></tr>
+    <tr><td>SN95</td><td class="num">92.0%</td><td class="num">102.3%</td><td class="num">19.35%</td><td class="num green">82.5%</td><td class="num">67.6%</td><td class="num amber">+12%</td></tr>
+    <tr><td>SN1</td><td class="num">26.5%</td><td class="num">77.6%</td><td class="num">13.48%</td><td class="num green">67.1%</td><td class="num">55.1%</td><td class="num red">-61%</td></tr>
+    <tr><td>SN11</td><td class="num">42.7%</td><td class="num">42.0%</td><td class="num">13.43%</td><td class="num green">36.4%</td><td class="num">29.8%</td><td class="num amber">+17%</td></tr>
+    <tr><td>SN64</td><td class="num">32.7%</td><td class="num">40.1%</td><td class="num">12.86%</td><td class="num green">35.0%</td><td class="num">28.7%</td><td class="num green">-6%</td></tr>
+    <tr><td>SN44</td><td class="num">51.6%</td><td class="num">37.8%</td><td class="num">13.26%</td><td class="num green">32.8%</td><td class="num">26.9%</td><td class="num red">+57%</td></tr>
+    <tr><td>SN9</td><td class="num">50.8%</td><td class="num">37.0%</td><td class="num">13.07%</td><td class="num green">32.2%</td><td class="num">26.4%</td><td class="num red">+58%</td></tr>
+  </table></div>
+  <div class="callout"><strong>Two patterns.</strong> The pipeline APY is wrong in both directions, from -61% to +58%, so its ranking is unreliable: SN1 is the second best of the six and shows as the worst. The staking rankings are wrong in one direction only, 15% to 24% too high on every subnet, because they leave out the root share. They are the closer of the two.</div>
+</section>
+
+<section>
+  <h2>Options</h2>
+
+  <div class="opt rec">
+    <h3><span class="badge b-green">Recommended</span> Option A: one formula, the corrected one, gross and net of take</h3>
+    <p><code>alpha APR = (1 - root_proportion) x validator emission per day / alpha staked on validators x 365</code>, shown gross and after the stake-weighted validator take. The root proportion is already collected and already matches Taostats exactly. It is extracted today and never used.</p>
+    <div class="pc">
+      <div><b class="green">For</b><ul class="t"><li>Every input is verified against Taostats or the chain.</li><li>No new queries. One definition for both rankings.</li><li>Reproduces SN1 from first principles, so a golden test is easy.</li></ul></div>
+      <div><b class="amber">Against</b><ul class="t"><li>Visible numbers change, +153% on SN1 and -37% on SN9.</li><li>An average across validators. Individual validators differ in take.</li><li>An alpha return, not a TAO return.</li></ul></div>
+    </div>
+  </div>
+
+  <div class="opt">
+    <h3><span class="badge b-blue">Later</span> Option B: per-validator APR</h3>
+    <p>Rank validators by net yield per subnet. Useful for deciding where to delegate, but it is not needed to fix the error.</p>
+  </div>
+  <div class="opt">
+    <h3><span class="badge b-red">No</span> Option C: infer yield from stake growth</h3>
+    <p>Mixes dividends with new deposits. Tried before, overstated by about 38 times.</p>
+  </div>
+  <div class="opt">
+    <h3><span class="badge b-red">No</span> Option D: keep the pool formula and relabel it</h3>
+    <p>Honest, but the number would still be unusable for choosing where to stake.</p>
+  </div>
+</section>
+
+<section>
+  <h2>What this changes beyond APY</h2>
+  <div class="callout a"><strong>The "owner concentration" signal is really the incentive burn.</strong> Taostats lists SN1's Incentive Burn as 52.20%. The owner's hotkey neuron on SN1 holds incentive 0.5220. On SN95 and SN44 it holds 1.0000. That emission is destroyed, not captured by the owner. So the penalty I added to the ranking is still right (nobody can earn that share), but my explanation was wrong, and a worse problem follows: <b>the miner yield includes the burned share</b>.</div>
+  <div class="table-wrap"><table>
+    <tr><th>Subnet</th><th>Burned share of miner emission</th><th>Pipeline miner yield</th><th>Yield without the burn neuron</th></tr>
+    <tr><td>SN1</td><td class="num">52.2%</td><td class="num">3.62 TAO/day (4 miners)</td><td class="num green">2.30 TAO/day (3 real miners)</td></tr>
+    <tr><td>SN95</td><td class="num">100%</td><td class="num">38.0 TAO/day (1 miner)</td><td class="num red">0 (no real miner)</td></tr>
+    <tr><td>SN44</td><td class="num">100%</td><td class="num">0 (burn neuron shows no emission)</td><td class="num">0</td></tr>
+  </table></div>
+  <p class="small muted" style="margin-top:8px">SN95 was the top-ranked subnet at 38 TAO a day. Nobody earns that. This is the largest error in the product, and it came from the same cross-check.</p>
+</section>
+
+<section>
+  <h2>What I needed from you (resolved)</h2>
+  <div class="card">
+    <ol class="t" style="padding-left:20px">
+      <li><b>Confirm the burn on SN95.</b> Open https://taostats.io/subnets/95 and read <b>Incentive Burn</b>. I expect 100% (and SN44 the same). If it is, the burn reading is confirmed.</li>
+      <li><b>Optional final APY check.</b> If the Taostats validators page shows an APR for a validator on SN1, compare it with the corrected gross of 67.1% (55.1% after an 18% take, or 95.6% as a compounded APY).</li>
+      <li><b>Decision:</b> in the main ranking column, should I show the figure net of validator take? I would, because it is what a delegator receives, and keep the gross figure in the detail.</li>
+    </ol>
+  </div>
+  <div class="callout g"><strong>Then I will:</strong> write golden tests from the recorded SN1, SN64 and SN95 values, replace both APY formulas, exclude the owner-hotkey neuron from the miner set, rename the owner signal to incentive burn, and update the site and the strategizer that read these fields.</div>
+</section>
+
+<div class="footer">Evidence: Taostats SN1 page as pasted, live metagraph and chain storage at block 9,729,902 (output/chain-check.json), root_proportion computed with the collector's formula (root TAO 5,693,536, tao_weight 0.18, alpha issued = pool + outstanding). Corrected gross APR uses alpha staked on validator neurons from the metagraph. Net of take assumes the 18% default.</div>
+</main>
+</body>
+</html>

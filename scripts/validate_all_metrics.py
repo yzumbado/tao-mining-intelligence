@@ -14,11 +14,10 @@ Architecture:
    If price deviates >5%, fail immediately — no point pulling metagraphs.
 2. Full validation (~30s): metagraph-based checks for yield, APY, density.
 
-NOTE on APY check: This compares our output against our OWN formula
-(MetricsEngine.compute_real_apy) applied to fresh chain data. It is a
-FRESHNESS check (catches stale pipeline data), NOT a cross-formula check.
-The formula itself was validated against taostats methodology in session
-2026-06-03 (see scripts/archive/validate_formulas.py).
+NOTE on APY check: the expected value is re-derived here from raw chain
+storage (SubnetTAO(0), TaoWeight, SubnetAlphaIn/Out, metagraph) with the
+formula written out inline, not by calling MetricsEngine. Root proportion and
+the validator share were checked against Taostats (tests/unit/test_golden_chain.py).
 """
 
 import asyncio
@@ -133,6 +132,17 @@ async def main():
             except Exception:
                 pool_tao = 0.0
 
+            # Independent root proportion from raw storage
+            async def _q(fn, params):
+                r = await sub.substrate.query("SubtensorModule", fn, params)
+                return float(getattr(r, "value", r) or 0)
+            tao_root = await _q("SubnetTAO", [0]) / 1e9
+            tao_weight = await _q("TaoWeight", []) / 18446744073709551615
+            alpha_supply = (await _q("SubnetAlphaIn", [netuid])
+                            + await _q("SubnetAlphaOut", [netuid])) / 1e9
+            weighted = tao_root * tao_weight
+            root_prop = weighted / (weighted + alpha_supply) if alpha_supply > 0 else 1.0
+
             validators = [i for i in range(n) if float(mg.D[i]) > 0]
             earning_miners = [
                 i for i in range(n)
@@ -144,10 +154,13 @@ async def main():
             miner_em = [float(mg.E[i]) * tpd for i in earning_miners]
             avg_m = sum(miner_em) / len(miner_em) if miner_em else 0
 
+            val_stake = sum(float(mg.AS[i]) for i in validators)
+            net_apr = ((1 - root_prop) * val_em / val_stake * 365 * 100 * (1 - 0.18)
+                       if val_stake > 0 else 0.0)
             expected = {
                 "alpha_price": price,
                 "net_tao_yield": avg_m * price,
-                "real_apy_percent": MetricsEngine.compute_real_apy(val_em, pool_tao, price),
+                "real_apy_percent": net_apr,
                 "competitive_density": len(earning_miners) / n if n > 0 else 0,
             }
 

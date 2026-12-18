@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAO Mining Intelligence | Status and validation, 2026-12-18</title>
+<style>
+  :root { --bg:#07111f; --panel2:#11243a; --ink:#e8f0fb; --muted:#9aacc4; --line:#24405d;
+          --cyan:#49d3c5; --blue:#69a7ff; --green:#62d98b; --amber:#ffc66d; --red:#ff7c86; --purple:#b89cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(circle at 8% 0%,rgba(73,211,197,.12),transparent 30rem),
+         radial-gradient(circle at 96% 5%,rgba(184,156,255,.10),transparent 30rem),var(--bg);
+         color:var(--ink); font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:0 28px 80px; }
+  header { padding:52px 0 28px; border-bottom:1px solid var(--line); }
+  .eyebrow { color:var(--cyan); font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+  h1 { font-size:clamp(30px,4.4vw,48px); line-height:1.1; margin:12px 0 12px; letter-spacing:-.03em; }
+  h2 { font-size:26px; margin:0 0 6px; letter-spacing:-.02em; } h3 { font-size:17px; margin:0 0 6px; }
+  p { margin:8px 0 12px; } section { padding-top:46px; }
+  .sub { color:var(--muted); font-size:17px; max-width:860px; } .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:linear-gradient(145deg,rgba(17,36,58,.96),rgba(13,27,45,.96)); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .grid { display:grid; gap:16px; } .g2 { grid-template-columns:repeat(2,1fr); } .g3 { grid-template-columns:repeat(3,1fr); }
+  .red{color:var(--red)} .green{color:var(--green)} .amber{color:var(--amber)} .cyan{color:var(--cyan)} .blue{color:var(--blue)}
+  .callout { border-left:4px solid var(--blue); background:rgba(105,167,255,.08); border-radius:10px; padding:14px 18px; margin:16px 0; }
+  .callout.r { border-left-color:var(--red); background:rgba(255,124,134,.08); }
+  .callout.g { border-left-color:var(--green); background:rgba(98,217,139,.08); }
+  .callout.a { border-left-color:var(--amber); background:rgba(255,198,109,.08); }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.92em; color:#c8e5ff; background:rgba(105,167,255,.08); padding:2px 5px; border-radius:5px; }
+  .badge { display:inline-block; border-radius:6px; padding:2px 8px; font-size:10px; font-weight:850; letter-spacing:.04em; text-transform:uppercase; border:1px solid; }
+  .b-green{background:rgba(98,217,139,.12);color:var(--green);border-color:rgba(98,217,139,.4)}
+  .b-amber{background:rgba(255,198,109,.12);color:var(--amber);border-color:rgba(255,198,109,.4)}
+  .b-red{background:rgba(255,124,134,.12);color:var(--red);border-color:rgba(255,124,134,.4)}
+  .b-blue{background:rgba(105,167,255,.12);color:var(--blue);border-color:rgba(105,167,255,.4)}
+  .flow { display:grid; grid-template-columns:1fr 34px 1fr 34px 1fr; gap:8px; align-items:stretch; }
+  .node { border:1px solid var(--line); border-radius:14px; background:var(--panel2); padding:14px; }
+  .node h3 { font-size:14px; } .node p { font-size:12px; color:var(--muted); margin:4px 0; }
+  .node .big { font-size:24px; font-weight:850; letter-spacing:-.02em; }
+  .arrow { display:grid; place-items:center; color:var(--cyan); font-size:24px; }
+  .bars { display:grid; gap:10px; }
+  .row { display:grid; grid-template-columns:250px 1fr 70px; gap:12px; align-items:center; font-size:13px; }
+  .bar { height:14px; border-radius:99px; background:#19314b; overflow:hidden; } .bar i { display:block; height:100%; border-radius:inherit; }
+  .i-red{background:linear-gradient(90deg,var(--red),#ff9f68)} .i-green{background:linear-gradient(90deg,var(--green),var(--cyan))} .i-amber{background:linear-gradient(90deg,var(--amber),#ffd9a0)}
+  .num { font-variant-numeric:tabular-nums; font-weight:750; text-align:right; }
+  .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:rgba(13,27,45,.65); }
+  table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:11px 12px; border-bottom:1px solid var(--line); }
+  td { padding:11px 12px; border-bottom:1px solid rgba(36,64,93,.55); vertical-align:top; } tr:last-child td { border-bottom:0; }
+  td.num { text-align:left; }
+  .opt { border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:14px 0; background:rgba(13,27,45,.7); }
+  .opt.rec { border-color:rgba(98,217,139,.6); box-shadow:0 0 0 1px rgba(98,217,139,.25) inset; }
+  .opt h3 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .pc { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:8px; font-size:13px; } .pc b { display:block; margin-bottom:2px; }
+  ul.t { margin:4px 0 0; padding-left:18px; } ul.t li { margin:3px 0; }
+  .footer { margin-top:50px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  @media (max-width:860px){ .g2,.g3,.pc{grid-template-columns:1fr} .flow{grid-template-columns:1fr} .arrow{transform:rotate(90deg);min-height:28px} .row{grid-template-columns:1fr 1fr 60px} }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="eyebrow">Status and independent validation · 2026-12-18 16:30 UTC</div>
+  <h1>The live pipeline is healthy. The fixes are verified but not deployed.</h1>
+  <p class="sub">Three days after the remediation deploy, the pipeline still collects real data for all 141 subnets within the free-tier limits. The math fixes from the review are written and tested locally. I checked their assumptions against the live chain on 15 subnets; all pass. Two things in the data still need a decision.</p>
+</div></header>
+
+<main class="wrap">
+<section>
+  <h2>1. Live data right now (deployed code, Dec 15 build)</h2>
+  <div class="grid g3">
+    <div class="card"><div class="muted small">Subnets in rankings.json</div><div class="num green" style="font-size:28px">141</div><p class="small muted">Finalizer output generated 2026-12-18 06:00 UTC.</p></div>
+    <div class="card"><div class="muted small">Data age (median / max)</div><div class="num amber" style="font-size:28px">20.9 h / 44.9 h</div><p class="small muted">Two subnets older than 30 h: SN5 and SN123 (both 45 h). SN133 is at 29 h.</p></div>
+    <div class="card"><div class="muted small">Zero or NaN in key fields</div><div class="num green" style="font-size:28px">0 NaN</div><p class="small muted">Price, pool, registration cost and score are never zero. 20 subnets have zero miner yield, 5 zero APY (expected for burned or dead subnets).</p></div>
+  </div>
+  <div class="callout g"><strong>Before the fix:</strong> every economic field was zero for all subnets. <strong>Now:</strong> prices, pools, yields and scores are populated and fresh within a day for 138 of 141 subnets. The live site still shows the old math: <code>owner_concentration</code>, not <code>incentive_burn</code>, and the pool-based APY.</div>
+  <div class="callout a"><strong>Open:</strong> SN5 and SN123 stopped updating about 45 hours ago while the rest ran. I have not looked at why. It needs a CloudWatch look at their collector and processor logs (I cannot read AWS from here; you can run <code>scripts/aws_log_audit.sh</code>).</div>
+</section>
+
+<section>
+  <h2>2. Independent validation</h2>
+  <p class="muted">Two checks, both read-only, both against the public chain and not against our own output.</p>
+
+  <h3>A. Live output against the chain (<code>scripts/validate_all_metrics.py</code>, 5 subnets)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Metric</th><th>Result</th><th>Reading</th></tr>
+    <tr><td>Alpha price</td><td class="num amber">0.2% to 7.6% off</td><td>Live data is up to 21 hours old and prices moved. Not a formula error. The gate's 2% tolerance assumes fresh data.</td></tr>
+    <tr><td>Miner yield</td><td class="num green">pass on all five</td><td>Within 8%, and the gap tracks the price gap.</td></tr>
+    <tr><td>APY</td><td class="num red">fails on 5 of 5</td><td>Expected. The live site runs the old pool formula (SN1 26.4%); the chain-derived value is 55.5% net. This is the defect the local fix removes.</td></tr>
+    <tr><td>Competitive density</td><td class="num red">fails on SN44</td><td>See finding 2 below.</td></tr>
+  </table></div>
+
+  <h3 style="margin-top:26px">B. New math against the chain (<code>scripts/validate_chain_assumptions.py</code>, 15 subnets, block about 9.75M)</h3>
+  <p class="small muted">Checks the assumptions behind the new APR and burn: root proportion in range and equal to an inline re-derivation, burn equal to the owner neuron's incentive, validators holding 50% of emission, APR equal to an inline re-derivation and below 500%.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Subnet</th><th>Root share</th><th>Burn</th><th>Gross APR</th><th>Net APR</th><th>Live site shows</th><th>Notes</th></tr>
+    <tr><td>SN1</td><td class="num">13.4%</td><td class="num">54%</td><td class="num">67.6%</td><td class="num green">55.5%</td><td class="num red">26.4%</td><td>Taostats burn was 52.2% on Dec 15</td></tr>
+    <tr><td>SN3</td><td class="num">13.1%</td><td class="num">0</td><td class="num">48.6%</td><td class="num green">39.9%</td><td class="num">25.3%</td><td>Epoch emission 0.88 of nominal</td></tr>
+    <tr><td>SN9</td><td class="num">13.0%</td><td class="num">0</td><td class="num">33.2%</td><td class="num green">27.2%</td><td class="num red">49.5%</td><td>Live rank 1, with the biggest yield (38 TAO/day)</td></tr>
+    <tr><td>SN28</td><td class="num">13.0%</td><td class="num">0.1%</td><td class="num">27.4%</td><td class="num green">22.5%</td><td class="num red">83.7%</td><td></td></tr>
+    <tr><td>SN44</td><td class="num">13.2%</td><td class="num">100%</td><td class="num">32.4%</td><td class="num green">26.6%</td><td class="num red">47.4%</td><td>13 earners with no incentive and no dividends</td></tr>
+    <tr><td>SN51</td><td class="num">13.3%</td><td class="num">0</td><td class="num">36.6%</td><td class="num green">30.1%</td><td class="num red">66.9%</td><td>29 such earners; epoch emission 1.11 of nominal</td></tr>
+    <tr><td>SN64</td><td class="num">12.8%</td><td class="num">0</td><td class="num">36.3%</td><td class="num green">29.7%</td><td class="num">32.4%</td><td>Owner is a validator, so no burn</td></tr>
+    <tr><td>SN75</td><td class="num">13.9%</td><td class="num">0</td><td class="num">31.8%</td><td class="num green">26.0%</td><td class="num red">51.2%</td><td>74 earners with no incentive and no dividends</td></tr>
+    <tr><td>SN95</td><td class="num">19.3%</td><td class="num">100%</td><td class="num">106.8%</td><td class="num green">87.6%</td><td class="num">77.7%</td><td>All miner incentive burned; live site still ranks it 15 with a 26.6 TAO/day yield</td></tr>
+    <tr><td>SN107</td><td class="num">26.0%</td><td class="num">0</td><td class="num">78.4%</td><td class="num green">64.3%</td><td class="num red">120.4%</td><td></td></tr>
+    <tr><td>SN136</td><td class="num">90.2%</td><td class="num">0</td><td class="num">182.5%</td><td class="num amber">149.7%</td><td class="num red">2,657.9%</td><td>Tiny alpha stake. High APR on little capital</td></tr>
+  </table></div>
+  <p class="small muted">Also passing, not shown: SN11, SN34, SN39 and SN56. Result: <b class="green">15 of 15 subnets pass the hard checks.</b> Full output in <code>output/chain-assumptions.json</code>.</p>
+
+  <div class="callout"><strong>What this establishes.</strong> The new formulas are internally consistent on 15 live subnets and match Taostats on the two subnets I could compare (SN1, SN95, from the golden tests). The live site's APY is off by up to 26 times (SN136) and ranks SN9 first on a figure that is about half the real one.</div>
+</section>
+
+<section>
+  <h2>3. New findings from the validation</h2>
+  <div class="card">
+    <h3><span class="badge b-amber">Medium</span> 1. One epoch of emission is noisy</h3>
+    <p>The metagraph emission is the last epoch scaled to a day. Nominal is 0.82 x 7200 alpha. SN3 reads 0.88 of that, SN51 1.11, SN136 0.90. Yield and APR are therefore uncertain by roughly 10% to 25% per snapshot. Validators hold exactly 50% of emission on all 15, so the APR ratio is stable; the absolute TAO figures are not. <b>Fix later:</b> average the stored daily emission over 7 days.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3><span class="badge b-amber">Medium</span> 2. Zero-incentive earners inflate competitive density</h3>
+    <p>SN44 has 13 neurons that earn half of its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74). They are not miners by incentive, and the yield formula already ignores them, but the competitive density counts any non-validator with emission. On SN44 that gives 5.1% where the chain-based check gives 0. I have not changed it. <b>Decision for you:</b> count only neurons with incentive above 0 (consistent with yield), or keep the current definition. I recommend the first. It also needs an explanation of what those neurons are; I do not know yet, and the earlier 7.3% unexplained emission on SN44 is probably the same thing.</p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3><span class="badge b-blue">Low</span> 3. The validation gate's price tolerance ignores data age</h3>
+    <p>It fails at 2% while the data can be a day old. It should compare against the price at snapshot time, or widen with age. Until then, a deploy gate that reads live data will fail on moving prices alone.</p>
+  </div>
+</section>
+
+<section>
+  <h2>4. What is ready, and what it changes</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Item</th><th>State</th></tr>
+    <tr><td>Stake-history latest-days fix, miners-only reward model, conformance alarm, alarm thresholds</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
+    <tr><td>Alpha APR (net, with gross and root share) and the staking rankings on it</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
+    <tr><td>Incentive burn replaces owner concentration; burn neuron excluded from yield, reward model and density</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
+    <tr><td>Golden tests from recorded chain and Taostats values; property tests; 353 tests pass</td><td><span class="badge b-green">Done</span></td></tr>
+    <tr><td>Independent chain checks (two scripts)</td><td><span class="badge b-green">Done</span></td></tr>
+    <tr><td>Chain flow signal (<code>SubnetEmaTaoFlow</code>) replacing the alpha-stake derivation</td><td><span class="badge b-amber">Open</span></td></tr>
+    <tr><td>Density definition, 7-day emission average, SN5/SN123 stall, validation gate price age</td><td><span class="badge b-amber">Open</span></td></tr>
+  </table></div>
+  <div class="callout a"><strong>Expected effect of deploying:</strong> SN9 drops from first (its APY goes from 49.5% to 27.2%), SN95 and the other burn subnets fall out of the top, and SN1 and SN56 rise on corrected APR. Rankings change visibly, which is the point.</div>
+</section>
+
+<section>
+  <h2>5. Next steps for you</h2>
+  <div class="card"><ol class="t" style="padding-left:20px">
+    <li>Approve a commit of the local work (about 20 files). I will group it into logical commits and stop before pushing.</li>
+    <li>Approve the deploy: <code>AWS_PROFILE=tao bash scripts/deploy.sh --skip-validation</code>, then <code>bash scripts/verify_deploy.sh</code>. After the next Finalizer run, <code>validate_all_metrics.py</code> should pass the APY rows.</li>
+    <li>Decide the density definition (finding 2).</li>
+    <li>Optionally run <code>scripts/aws_log_audit.sh</code> so I can see why SN5 and SN123 stalled.</li>
+  </ol></div>
+</section>
+
+<div class="footer">Evidence: output/live-rankings.json, live-metadata.json and live-staking_rankings.json fetched 2026-12-18 16:28 UTC from the CloudFront site; output/validate-live.txt; output/chain-assumptions.json (Finney RPC, block about 9.75M, tao_root 5.69M, tao_weight 0.18). Taostats comparisons are those recorded on Dec 15 in tests/fixtures/chain_golden.json.</div>
+</main>
+</body>
+</html>

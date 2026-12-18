@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Post-deploy verification: run the collector for two subnets, wait for the
-# Processor, then check that economic data and owner_concentration are real.
+# Processor, then check that economic data and incentive_burn are real.
 # Run from your own terminal:
 #   AWS_PROFILE=tao bash scripts/verify_deploy.sh [netuid ...]    (default: 1 95)
 # Writes output/verify-deploy.md. Invokes the collector, so it spends a few
@@ -75,7 +75,7 @@ import json,sys
 der=json.load(open(sys.argv[1]))["data"]; raw=json.load(open(sys.argv[2])).get("data",{})
 n=sys.argv[3]
 roi=der.get("roi_estimate",{})
-oc=der.get("owner_concentration")
+oc=der.get("incentive_burn")
 checks=[
  ("raw alpha_tao_price > 0", raw.get("alpha_tao_price",0)>0, raw.get("alpha_tao_price")),
  ("raw pool_tao_liquidity > 0", raw.get("pool_tao_liquidity",0)>0, raw.get("pool_tao_liquidity")),
@@ -83,7 +83,8 @@ checks=[
  ("derived registration_cost_tao > 0", roi.get("registration_cost_tao",0)>0, roi.get("registration_cost_tao")),
  ("derived net_tao_yield_per_day > 0", roi.get("net_tao_yield_per_day",0)>0, roi.get("net_tao_yield_per_day")),
  ("derived real_apy_percent > 0", der.get("real_apy_percent",0)>0, der.get("real_apy_percent")),
- ("owner_concentration present", oc is not None, oc),
+ ("incentive_burn present", oc is not None, oc),
+ ("alpha_apr_gross_percent >= real_apy_percent", der.get("alpha_apr_gross_percent",0)>=der.get("real_apy_percent",0)>0, der.get("alpha_apr_gross_percent")),
 ]
 bad=0
 for name,ok,val in checks:

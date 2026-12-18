@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAO Mining Intelligence | Math, Process and Test Review</title>
+<style>
+  :root { --bg:#07111f; --panel:#0d1b2d; --panel2:#11243a; --ink:#e8f0fb; --muted:#9aacc4; --line:#24405d;
+          --cyan:#49d3c5; --blue:#69a7ff; --green:#62d98b; --amber:#ffc66d; --red:#ff7c86; --purple:#b89cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(circle at 10% 0%,rgba(73,211,197,.12),transparent 30rem),
+         radial-gradient(circle at 95% 6%,rgba(255,124,134,.10),transparent 30rem),var(--bg);
+         color:var(--ink); font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 28px 80px; }
+  header { padding:52px 0 30px; border-bottom:1px solid var(--line); }
+  .eyebrow { color:var(--cyan); font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+  h1 { font-size:clamp(30px,4.6vw,50px); line-height:1.08; margin:12px 0 14px; letter-spacing:-.03em; }
+  h2 { font-size:27px; margin:0 0 6px; letter-spacing:-.02em; }
+  h3 { font-size:17px; margin:0 0 8px; }
+  p { margin:8px 0 12px; }
+  section { padding-top:50px; }
+  .sub { color:var(--muted); font-size:17px; max-width:880px; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  nav { position:sticky; top:0; z-index:5; background:rgba(7,17,31,.93); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  nav .wrap { display:flex; gap:20px; overflow-x:auto; padding-top:12px; padding-bottom:12px; }
+  nav a { color:var(--muted); font-size:13px; font-weight:700; text-decoration:none; white-space:nowrap; }
+  nav a:hover { color:var(--ink); }
+  .grid { display:grid; gap:16px; } .g4 { grid-template-columns:repeat(4,1fr); } .g3 { grid-template-columns:repeat(3,1fr); } .g2 { grid-template-columns:repeat(2,1fr); }
+  .card { background:linear-gradient(145deg,rgba(17,36,58,.96),rgba(13,27,45,.96)); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .metric { font-size:34px; font-weight:850; letter-spacing:-.03em; line-height:1.1; }
+  .label { color:var(--muted); font-size:12px; font-weight:750; letter-spacing:.05em; text-transform:uppercase; }
+  .red{color:var(--red)} .green{color:var(--green)} .amber{color:var(--amber)} .cyan{color:var(--cyan)} .blue{color:var(--blue)} .purple{color:var(--purple)}
+  .badge { display:inline-block; border-radius:6px; padding:2px 8px; font-size:10px; font-weight:850; letter-spacing:.04em; text-transform:uppercase;
+           border:1px solid; }
+  .b-red{background:rgba(255,124,134,.12);color:var(--red);border-color:rgba(255,124,134,.4)}
+  .b-amber{background:rgba(255,198,109,.12);color:var(--amber);border-color:rgba(255,198,109,.4)}
+  .b-green{background:rgba(98,217,139,.12);color:var(--green);border-color:rgba(98,217,139,.4)}
+  .b-blue{background:rgba(105,167,255,.12);color:var(--blue);border-color:rgba(105,167,255,.4)}
+  .callout { border-left:4px solid var(--amber); background:rgba(255,198,109,.08); border-radius:10px; padding:14px 18px; margin:16px 0; }
+  .callout.r { border-left-color:var(--red); background:rgba(255,124,134,.08); }
+  .callout.g { border-left-color:var(--green); background:rgba(98,217,139,.08); }
+  .callout.b { border-left-color:var(--blue); background:rgba(105,167,255,.08); }
+  .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:rgba(13,27,45,.65); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:11px 12px; border-bottom:1px solid var(--line); }
+  td { padding:11px 12px; border-bottom:1px solid rgba(36,64,93,.55); vertical-align:top; }
+  tr:last-child td { border-bottom:0; }
+  .num { font-variant-numeric:tabular-nums; font-weight:750; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.92em; color:#c8e5ff; background:rgba(105,167,255,.08); padding:2px 5px; border-radius:5px; }
+  .finding { border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:14px 0; background:rgba(13,27,45,.7); }
+  .finding.high { border-left:5px solid var(--red); } .finding.med { border-left:5px solid var(--amber); } .finding.low { border-left:5px solid var(--blue); }
+  .finding h3 { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .kv { display:grid; grid-template-columns:130px 1fr; gap:6px 14px; font-size:13px; margin-top:8px; }
+  .kv b { color:var(--muted); font-weight:700; }
+  .bars { display:grid; gap:7px; }
+  .bar-row { display:grid; grid-template-columns:105px 1fr 64px; gap:10px; align-items:center; font-size:12px; }
+  .bar { height:10px; border-radius:99px; background:#19314b; overflow:hidden; }
+  .bar i { display:block; height:100%; border-radius:inherit; }
+  .i-pipe{background:linear-gradient(90deg,var(--red),#ff9f68)} .i-true{background:linear-gradient(90deg,var(--green),var(--cyan))} .i-as{background:linear-gradient(90deg,var(--amber),#ffd9a0)}
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin:8px 0 14px; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; background:var(--c); }
+  ul.check { list-style:none; padding:0; margin:0; } ul.check li { padding:8px 0 8px 26px; position:relative; border-bottom:1px solid rgba(36,64,93,.45); }
+  ul.check li:last-child { border-bottom:0; }
+  ul.check li::before { content:"\2713"; position:absolute; left:2px; color:var(--green); font-weight:900; }
+  ul.gap li::before { content:"\2717"; color:var(--red); }
+  .step { display:grid; grid-template-columns:34px 1fr auto; gap:14px; align-items:start; padding:14px 0; border-bottom:1px solid rgba(36,64,93,.55); }
+  .step:last-child { border-bottom:0; }
+  .n { width:30px; height:30px; border-radius:50%; background:var(--panel2); border:1px solid var(--line); display:grid; place-items:center; font-weight:850; font-size:13px; }
+  .footer { margin-top:56px; padding-top:20px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  @media (max-width:900px){ .g4{grid-template-columns:repeat(2,1fr)} .g3,.g2{grid-template-columns:1fr} .kv{grid-template-columns:1fr} .step{grid-template-columns:34px 1fr} }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="eyebrow">Product review · math, process, tests</div>
+  <h1>The plumbing is right. The headline numbers are not.</h1>
+  <p class="sub">Every formula was checked against the code and against independent calculations from live chain data (6 subnets, block 9,729,902). The collection pipeline and the miner yield math hold up. The APY, the flow signal, the reward-model class and the ranking have defects that change decisions.</p>
+</div></header>
+<nav><div class="wrap">
+  <a href="#verdict">Verdict</a><a href="#verified">Verified correct</a><a href="#findings">Defects</a>
+  <a href="#apy">APY evidence</a><a href="#tests">Tests</a><a href="#plan">Fix plan</a>
+</div></nav>
+
+<div class="wrap"><div style="margin:18px auto 0;border-left:4px solid #62d98b;background:rgba(98,217,139,.08);border-radius:10px;padding:12px 18px;font-size:14px"><b>Updated 2026-12-18.</b> The fixes described here are now implemented and tested locally (353 tests), and checked against the live chain on 15 subnets. They are not deployed yet. See <a href="status-2026-12-18.html" style="color:#69a7ff">status-2026-12-18.html</a>.</div></div>
+<main class="wrap">
+<section id="verdict">
+  <div class="grid g4">
+    <div class="card"><div class="label">Data collection</div><div class="metric green">Sound</div><p class="small muted">Emission conversion matches the chain to 4 decimals on 5 of 6 subnets.</p></div>
+    <div class="card"><div class="label">Miner yield math</div><div class="metric green">Correct</div><p class="small muted">SN1 3.617 vs independent 3.616. SN95 38.005 vs 38.01 TAO/day.</p></div>
+    <div class="card"><div class="label">Decision metrics</div><div class="metric red">3 defects</div><p class="small muted">APY basis, flow history, ranking ignores owner concentration.</p></div>
+    <div class="card"><div class="label">Test suite</div><div class="metric amber">Wide, shallow</div><p class="small muted">314 tests prove structure. None prove APY, flow or ranking value.</p></div>
+  </div>
+  <div class="callout r"><strong>What this means for use today:</strong> do not make a staking or mining decision from <code>real_apy_percent</code>, the staking rankings, or the rank order. SN95 and SN136 sit at ranks 1 and 3 while their owners capture 100% of miner emission. The raw yield, price, pool and registration cost figures are reliable.</div>
+</section>
+
+<section id="verified">
+  <h2>What I verified is correct</h2>
+  <p class="muted">Independent recalculation from the live metagraph and chain storage, not from the pipeline's own output.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Emission to daily conversion</h3>
+      <p class="small muted">Chain pays 1.0 alpha per block. Miners and validators share 82% of it, so the daily total must be 0.82 × 7,200 = 5,904.</p>
+      <div class="table-wrap"><table>
+        <tr><th>Subnet</th><th>Σ E × 7200 / tempo</th><th>Expected</th><th>Ratio</th></tr>
+        <tr><td>SN1 (tempo 99)</td><td class="num">5,904.0</td><td class="num">5,904</td><td class="num green">1.0000</td></tr>
+        <tr><td>SN64, 95, 11, 9</td><td class="num">5,904.0</td><td class="num">5,904</td><td class="num green">1.0000</td></tr>
+        <tr><td>SN44</td><td class="num">6,336.0</td><td class="num">5,904</td><td class="num amber">1.0732</td></tr>
+      </table></div>
+      <p class="small muted" style="margin-top:10px">The tempo, the 7,200 blocks per day and the per-tempo unit are all right, including the SN1 tempo of 99.</p>
+    </div>
+    <div class="card">
+      <h3>Everything else that holds</h3>
+      <ul class="check">
+        <li>Net miner yield = average earning miner alpha × price. Matches the chain for SN1 and SN95.</li>
+        <li>Pool alpha identity <code>tao_in / price</code> equals the chain's alpha reserve exactly.</li>
+        <li>Gini uses the standard sorted formula. Slippage is a correct constant-product upper bound.</li>
+        <li>Owner concentration is the owner's exact share of miner emission. SN95 = 1.00, SN1 = 0.53.</li>
+        <li>Chain storage values now unwrap correctly, with integration tests.</li>
+        <li>Cost ceiling is computed from the template and tested.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="findings">
+  <h2>Defects, in order of impact</h2>
+  <p class="muted">Severity reflects how much the defect can change a decision, not how hard it is to fix.</p>
+
+  <div class="finding high">
+    <h3><span class="badge b-red">High</span> 1. The APY uses the wrong denominator</h3>
+    <p><code>real_apy_percent</code> divides validator emission by the AMM pool's alpha reserve, which is the exchange's inventory, not the stake that shares the dividends. The staking rankings use a different basis (all validator emission over alpha stake, ignoring the root share). The product shows two APY numbers that disagree by up to 3 times.</p>
+    <div class="kv"><b>Corrected formula</b><span><code>(1 - root_proportion) x validator emission per day / alpha staked on validators x 365</code>. Every input was verified against the Taostats SN1 page: root proportion 13.48% exact, Vali/Alpha 35.47% exact, alpha staked within 1.5%.</span>
+    <b>Evidence</b><span>SN1: pipeline 26.5%, staking rankings 77.6%, corrected 67.1%. Pipeline error ranges from -61% to +58% across six subnets. Staking rankings are 15% to 24% too high on all six.</span>
+    <b>Retraction</b><span>My first proposal (divide by validator stake weight) was also wrong: stake weight counts root TAO at about 42%, but root stakers get only 13.48% of dividends. See <b>apy-explained.html</b>.</span>
+    <b>Status</b><span>Needs your sign-off on gross or net of take, and one more SN95 reading.</span></div>
+  </div>
+
+  <div class="finding high">
+    <h3><span class="badge b-red">High</span> 2. The flow signal reads the oldest 8 days, forever</h3>
+    <p><code>get_stake_history</code> queries in ascending order with <code>Limit=8</code>, so it returns the first 8 days ever stored, not the latest. History has no expiry. Reproduced locally: with 30 days stored it returned Nov 1 to Nov 8 and never Nov 30.</p>
+    <div class="kv"><b>Impact</b><span>The flow EMA carries 25% of the attractiveness score and is computed from data that stopped updating after about 8 days of history.</span>
+    <b>Second problem</b><span>Even when read correctly it sums validators' alpha stake. That includes the daily compounding of dividends, and the sigmoid scale of 500 saturates (SN1 compounds about +1,400 alpha a day). It does not measure TAO flow.</span>
+    <b>Better source</b><span>The collector already stores the chain's own <code>SubnetEmaTaoFlow</code>. Use that.</span></div>
+  </div>
+
+  <div class="finding high">
+    <h3><span class="badge b-red">High</span> 3. The ranking ignores the owner-concentration signal</h3>
+    <p>The finalizer attaches <code>owner_concentration</code> to each row, but the score multiplies only by <code>1 - self_mining_risk</code>. The backlog marks the risk-adjusted redesign as done, with WTA and slippage discounts, but the code does not contain them.</p>
+    <div class="kv"><b>Live evidence</b><span>Top 5: SN95 (0.708), SN1 (0.705), SN136 (0.545). SN95 and SN136 have owner concentration 1.0.</span>
+    <b>Effect</b><span>The signal that motivated the whole change does not influence what you see first.</span></div>
+  </div>
+
+  <div class="finding high">
+    <h3><span class="badge b-red">High</span> 3b. Burned emission is counted as miner earnings (found via Taostats)</h3>
+    <p>Taostats lists SN1's Incentive Burn as 52.20%. The owner-hotkey neuron on SN1 holds incentive 0.5220, and on SN95 and SN44 it holds 1.0000. That emission is destroyed, not earned. The pipeline treats the burn neuron as an earning miner, so the average miner yield includes money no miner receives.</p>
+    <div class="kv"><b>SN1</b><span>3.62 TAO/day shown, 2.30 without the burn neuron (3 real miners).</span>
+    <b>SN95</b><span>38.0 TAO/day shown, 0 real miners. This was the top-ranked subnet.</span>
+    <b>Owner signal</b><span>The penalty added in the last change is still right, but "owner concentration" is really the incentive burn, and the explanation that the owner captures the emission was wrong.</span>
+    <b>Fix</b><span>Exclude the owner-hotkey neuron (<code>SubnetOwnerHotkey</code>) from the miner set, and rename the signal.</span></div>
+  </div>
+
+  <div class="finding med">
+    <h3><span class="badge b-amber">Medium</span> 4. The reward model is fed validators as well as miners</h3>
+    <p>The Processor classifies the model from every neuron with emission above zero. Validators earn about half the total, so the Gini and the WTA, PROPORTIONAL or TIERED label describe the mix, not the miners.</p>
+    <div class="table-wrap"><table>
+      <tr><th>Subnet</th><th>Pipeline input (all)</th><th>Miners only</th></tr>
+      <tr><td>SN1</td><td class="num">WTA, Gini 0.678</td><td class="num">WTA, Gini 0.325</td></tr>
+      <tr><td>SN64</td><td class="num red">TIERED, Gini 0.559</td><td class="num green">PROPORTIONAL, Gini 0.340</td></tr>
+      <tr><td>SN11</td><td class="num">PROPORTIONAL, Gini 0.496</td><td class="num">PROPORTIONAL, Gini 0.380</td></tr>
+    </table></div>
+  </div>
+
+  <div class="finding med">
+    <h3><span class="badge b-amber">Medium</span> 5. SN44: mostly explained by the burn</h3>
+    <p>The only neuron with incentive (UID 6, incentive 1.0) is the owner hotkey, so all miner emission is burned and it shows emission 0. Twenty-two other neurons earn emission without incentive, and the subnet's total emission is 7.3% above every other subnet. The burn explains why yield is 0. The extra 7.3% and the 22 earners are still not understood.</p>
+  </div>
+
+  <div class="finding med">
+    <h3><span class="badge b-amber">Medium</span> 6. Validation cannot catch formula errors, and zero data raised no alarm</h3>
+    <p><code>validate_all_metrics.py</code> compares live output to the same <code>MetricsEngine</code> formulas on fresh chain data. It catches stale output, not wrong formulas. The finalizer's conformance checks did detect all-zero APY but only wrote a log line. No alarm existed, and the alarm quota is full at 10 of 10.</p>
+  </div>
+
+  <div class="finding low">
+    <h3><span class="badge b-blue">Low</span> 7. "Net" yield is not net</h3>
+    <p>The yield is the mean of earning miners' emission times price. Slippage is computed and then unused, and on winner-takes-all subnets the mean is not attainable (SN95's 38 TAO a day is one owner-run miner). It is documented as a known issue, but the name and the ranking weight overstate it.</p>
+  </div>
+</section>
+
+<section id="apy">
+  <h2>APY: pipeline against the corrected formula</h2>
+  <p class="muted">Corrected gross APR = (1 - root share) x validator emission per day / alpha staked on validators x 365. Full explanation in <b>apy-explained.html</b>.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Subnet</th><th>Pipeline APY</th><th>Staking rankings</th><th>Corrected gross</th><th>Pipeline error</th></tr>
+    <tr><td>SN95</td><td class="num">92.0%</td><td class="num">102.3%</td><td class="num green">82.5%</td><td class="num amber">+12%</td></tr>
+    <tr><td>SN1</td><td class="num">26.5%</td><td class="num">77.6%</td><td class="num green">67.1%</td><td class="num red">-61%</td></tr>
+    <tr><td>SN11</td><td class="num">42.7%</td><td class="num">42.0%</td><td class="num green">36.4%</td><td class="num amber">+17%</td></tr>
+    <tr><td>SN64</td><td class="num">32.7%</td><td class="num">40.1%</td><td class="num green">35.0%</td><td class="num green">-6%</td></tr>
+    <tr><td>SN44</td><td class="num">51.6%</td><td class="num">37.8%</td><td class="num green">32.8%</td><td class="num red">+57%</td></tr>
+    <tr><td>SN9</td><td class="num">50.8%</td><td class="num">37.0%</td><td class="num green">32.2%</td><td class="num red">+58%</td></tr>
+  </table></div>
+  <p class="small muted" style="margin-top:10px">SN1 shows as the worst APY of the six and is the second best.</p>
+</section>
+
+<section id="tests">
+  <h2>Do we have the right tests?</h2>
+  <p class="muted">314 tests: 140 unit, 145 property, 6 integration, 23 CDK. They are good at structure and bad at value.</p>
+  <div class="grid g2">
+    <div class="card">
+      <h3>What they prove</h3>
+      <ul class="check">
+        <li>Outputs stay in range, are monotone and match the schema (17 Hypothesis files).</li>
+        <li>Processor output feeds the Finalizer without errors.</li>
+        <li>Infrastructure shape and the cost ceiling (CDK).</li>
+        <li>Retries, budgets, cooldowns and chain-value unwrapping, added in this work.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What they do not prove</h3>
+      <ul class="check gap">
+        <li><code>compute_real_apy</code> has no direct test. Tests only pass APY in as input.</li>
+        <li>Staking APY is asserted only as a float that is at least 0.</li>
+        <li><code>get_stake_history</code> has no test, which is why the oldest-days bug went unseen.</li>
+        <li>Zero recorded real-chain fixtures. Mocks returned plain ints, which is how the ScaleType bug passed 279 tests.</li>
+        <li>No test that the ranking reacts to owner concentration or WTA.</li>
+        <li>No conservation test of chain economics.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-top:16px"><table>
+    <tr><th>Area</th><th>Confidence today</th><th>Why</th></tr>
+    <tr><td>Collection and conversion</td><td class="green num">High</td><td>Verified live. Conservation holds.</td></tr>
+    <tr><td>Miner yield, owner concentration, price, pool</td><td class="green num">High</td><td>Match independent calculation.</td></tr>
+    <tr><td>Cost and retry guardrails</td><td class="green num">High</td><td>Tested from the synthesized template.</td></tr>
+    <tr><td>APY (both versions)</td><td class="red num">Low</td><td>Wrong basis, untested.</td></tr>
+    <tr><td>Flow and attractiveness score</td><td class="red num">Low</td><td>Stale history, saturating scale, ignores owner signal.</td></tr>
+    <tr><td>Reward model and Gini</td><td class="amber num">Medium-low</td><td>Wrong input set, no value tests.</td></tr>
+  </table></div>
+  <div class="callout b" style="margin-top:16px"><strong>The missing test type:</strong> golden-value tests from recorded real chain payloads, plus invariants the chain guarantees. The 5,904-alpha conservation check above is a ready-made one: it would have caught a wrong tempo or unit in one assertion, and an SN44-style anomaly in another.</div>
+</section>
+
+<section id="plan">
+  <h2>Fix plan</h2>
+  <p class="muted">Ordered by value over risk. Items marked "sign-off" change numbers you may already be using.</p>
+  <div class="card">
+    <div class="step"><div class="n">1</div><div><h3>Read the latest stake history, not the oldest <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Descending query with the limit, then reverse. Regression test reproduces the 30-day case.</p></div><span class="badge b-green">Small · safe</span></div>
+    <div class="step"><div class="n">2</div><div><h3>Penalise the incentive burn in the score <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Multiply by <code>1 - max(self_mining_risk, incentive_burn)</code>. The signal was renamed once Taostats showed it is the burned share.</p></div><span class="badge b-green">Small · sign-off</span></div>
+    <div class="step"><div class="n">3</div><div><h3>Classify the reward model from miners only <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Use earning miners, fall back to UNKNOWN. Tests for SN1, SN64 and SN11 shapes.</p></div><span class="badge b-green">Small · sign-off</span></div>
+    <div class="step"><div class="n">4</div><div><h3>Replace both APY formulas with one <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">(1 - root share) x validator emission over alpha staked on validators, labelled gross and net of take. Inputs verified against Taostats; one more SN95 reading requested.</p></div><span class="badge b-amber">Medium · sign-off</span></div>
+    <div class="step"><div class="n">5</div><div><h3>Use the chain's own flow metric</h3><p class="small muted">Switch to the stored <code>SubnetEmaTaoFlow</code>, drop the alpha-stake derivation and the saturating sigmoid.</p></div><span class="badge b-amber">Medium · sign-off</span></div>
+    <div class="step"><div class="n">6</div><div><h3>Add real-data tests <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Record chain payloads as fixtures, add the conservation invariant, test <code>compute_real_apy</code> directly, and make the validation gate compare against independent chain-derived values.</p></div><span class="badge b-amber">Medium · safe</span></div>
+    <div class="step"><div class="n">7</div><div><h3>Alert on conformance findings <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Publish a metric and merge it into an existing alarm. A new alarm costs about $0.10 a month because 10 of 10 are used.</p></div><span class="badge b-green">Small · safe</span></div>
+    <div class="step"><div class="n">8</div><div><h3>Exclude the burn neuron from miner yield <span class="badge b-green">Done, not deployed</span></h3><p class="small muted">Use <code>SubnetOwnerHotkey</code> to drop the burned share, and rename the owner signal to incentive burn. Then look into the 7.3% extra emission and 22 non-incentive earners on SN44.</p></div><span class="badge b-blue">Research</span></div>
+  </div>
+  <div class="callout g"><strong>Suggested order:</strong> 1, 2, 3 and 7 are small and low risk, with tests first. Then the external cross-check, then 4 and 5 together so the numbers change once. 6 runs alongside. 8 can run any time.</div>
+</section>
+
+<div class="footer">Evidence: live metagraph and storage queries at block 9,729,902 (output/chain-check.json), local DynamoDB reproduction of the history query, and a read of the metric, processor, finalizer and test code. Not yet cross-checked against bittensor.ai or taostats.</div>
+</main>
+</body>
+</html>

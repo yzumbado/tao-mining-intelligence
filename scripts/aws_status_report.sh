@@ -126,7 +126,7 @@ except Exception as e:
 import json,sys
 d=json.load(sys.stdin)
 print('rankings count:', len(d))
-print('has owner_concentration:', sum('owner_concentration' in r for r in d))
+print('has incentive_burn:', sum('incentive_burn' in r for r in d))
 print('fields:', sorted(d[0].keys()) if d else [])
 "
   printf '```\n'
