@@ -418,6 +418,11 @@ class TaoPipelineStack(Stack):
             log_group=logs.LogGroup(self, "StrategizerLogs",
                                     retention=logs.RetentionDays.ONE_MONTH),
         )
+        finalizer_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["cloudwatch:PutMetricData"],
+            resources=["*"],
+            conditions={"StringEquals": {"cloudwatch:namespace": "TaoPipeline"}},
+        ))
         table.grant_read_write_data(strategizer_fn)
         data_bucket.grant_read_write(strategizer_fn)
         site_bucket.grant_read(strategizer_fn)
@@ -483,17 +488,26 @@ class TaoPipelineStack(Stack):
             subs.EmailSubscription("yzumbado@gmail.com")
         )
 
-        # Finalizer duration alarm: fires before the 2-minute timeout.
-        finalizer_duration_alarm = cloudwatch.Alarm(
-            self, "FinalizerDurationAlarm",
-            alarm_name="tao-finalizer-duration-high",
-            metric=finalizer_fn.metric_duration(),
-            threshold=90000,  # 90 seconds in ms (timeout is 2 min)
+        # Conformance alarm: the Finalizer's post-condition checks publish the
+        # number of findings. This replaces a duration alarm that was redundant
+        # (a Finalizer that hits its timeout already raises an error) and keeps
+        # the account at 10 alarms, the free tier limit. A previous all-zero APY
+        # run produced only log lines and went unnoticed for months.
+        conformance_alarm = cloudwatch.Alarm(
+            self, "ConformanceFindingsAlarm",
+            alarm_name="tao-conformance-findings",
+            metric=cloudwatch.Metric(
+                namespace="TaoPipeline",
+                metric_name="ConformanceFindings",
+                statistic="Maximum",
+                period=Duration.hours(1),
+            ),
+            threshold=1,
             evaluation_periods=1,
             comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
         )
-        finalizer_duration_alarm.add_alarm_action(alert_action)
+        conformance_alarm.add_alarm_action(alert_action)
 
         # Market observer data-health alarm. The old Lambda Errors alarm was
         # blind to successful-but-empty runs and flapped on missing 5-minute
@@ -541,18 +555,20 @@ class TaoPipelineStack(Stack):
             resources=["*"],
         ))
 
-        # Lambda error rate alarms (fires if > 5 errors in 15 min)
-        for fn, name in [
-            (subnet_collector_fn, "Collector"),
-            (processor_fn, "Processor"),
-            (finalizer_fn, "Finalizer"),
-            (discovery_fn, "Discovery"),
+        # Lambda error alarms. The threshold must be reachable at the function's
+        # real volume: the Finalizer runs twice a day and Discovery once an hour,
+        # so a "5 errors in 15 minutes" threshold could never fire for them.
+        for fn, name, errors_to_alarm in [
+            (subnet_collector_fn, "Collector", 5),
+            (processor_fn, "Processor", 5),
+            (finalizer_fn, "Finalizer", 1),
+            (discovery_fn, "Discovery", 1),
         ]:
             error_alarm = cloudwatch.Alarm(
                 self, f"{name}ErrorAlarm",
                 alarm_name=f"tao-{name.lower()}-errors",
                 metric=fn.metric_errors(period=Duration.minutes(15)),
-                threshold=5,
+                threshold=errors_to_alarm,
                 evaluation_periods=1,
                 comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
                 treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,

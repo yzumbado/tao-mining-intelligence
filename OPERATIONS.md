@@ -333,7 +333,7 @@ Measured in the 2026-12-13 audit (account 651484323929):
 - Lambda: ~10K requests/month (free: 1M/month)
 - SQS: forecast ~292K requests/month (free: 1M/month)
 - EventBridge Scheduler: ~4.5K invocations/month (free: 14M/month)
-- CloudWatch: 10 alarms, 5 custom metrics, <0.02 GB log ingestion/month
+- CloudWatch: 10 alarms, 6 custom metrics, <0.02 GB log ingestion/month
 - S3, DynamoDB, and ECR: about $0.30/month combined, not free
 - Account plan: PAID with $0 credits. Always-free limits still apply.
 

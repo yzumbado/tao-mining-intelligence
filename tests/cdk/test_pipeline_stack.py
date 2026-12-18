@@ -269,6 +269,57 @@ class TestCostGuardrails:
         template.resource_count_is("AWS::CE::AnomalySubscription", 0)
 
 
+class TestAlarmEffectiveness:
+    """Alarms must be able to fire at the volume the function actually runs."""
+
+    def _alarms(self):
+        return _get_template().find_resources("AWS::CloudWatch::Alarm")
+
+    def _by_name(self, name):
+        for r in self._alarms().values():
+            if r["Properties"].get("AlarmName") == name:
+                return r["Properties"]
+        raise AssertionError(f"alarm {name} not found")
+
+    def test_finalizer_error_alarm_can_fire_at_two_runs_a_day(self):
+        props = self._by_name("tao-finalizer-errors")
+        assert props["Threshold"] == 1
+
+    def test_discovery_error_alarm_can_fire_at_one_run_an_hour(self):
+        props = self._by_name("tao-discovery-errors")
+        assert props["Threshold"] == 1
+
+    def test_high_volume_error_alarms_keep_the_burst_threshold(self):
+        assert self._by_name("tao-collector-errors")["Threshold"] == 5
+        assert self._by_name("tao-processor-errors")["Threshold"] == 5
+
+    def test_conformance_findings_alarm_notifies(self):
+        props = self._by_name("tao-conformance-findings")
+        assert props["MetricName"] == "ConformanceFindings"
+        assert props["Namespace"] == "TaoPipeline"
+        assert props["Threshold"] == 1
+        assert props["AlarmActions"], "conformance alarm must notify the SNS topic"
+
+    def test_redundant_finalizer_duration_alarm_removed(self):
+        names = {r["Properties"].get("AlarmName") for r in self._alarms().values()}
+        assert "tao-finalizer-duration-high" not in names
+
+    def test_finalizer_can_publish_custom_metrics(self):
+        template = _get_template()
+        policies = template.find_resources("AWS::IAM::Policy")
+        found = False
+        for res in policies.values():
+            for stmt in res["Properties"]["PolicyDocument"]["Statement"]:
+                actions = stmt["Action"]
+                actions = actions if isinstance(actions, list) else [actions]
+                roles = res["Properties"].get("Roles", [])
+                if ("cloudwatch:PutMetricData" in actions
+                        and any("FinalizerLambdaServiceRole" in str(r) for r in roles)):
+                    found = True
+                    assert stmt["Condition"]["StringEquals"]["cloudwatch:namespace"] == "TaoPipeline"
+        assert found, "Finalizer role needs namespace-scoped PutMetricData"
+
+
 class TestCloudFront:
     """Assert CloudFront distribution exists."""
 
