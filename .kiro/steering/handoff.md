@@ -480,3 +480,15 @@ Independent validation (read-only, public chain):
 Pages updated: `status-2026-12-18.html` (new), banners on `apy-explained.html` and
 `math-and-test-review.html`. 353 tests pass. Nothing committed since `8e8f6cf`; nothing deployed.
 Next: user approves commit, deploy (`deploy.sh --skip-validation`, `verify_deploy.sh`), density decision.
+
+## Deployed 2026-12-18 17:30 UTC
+Commits through `a1e7419` are deployed (`deploy.sh --skip-validation`, stack UPDATE_COMPLETE; 356 tests pass).
+`verify_deploy.sh` on SN1 and SN95: all checks pass (SN1 net APR 58.1%, burn 54.2%; SN95 burn 100%,
+miner yield 0 is correct). Only SN1 and SN95 were reprocessed at that point; the other subnets pick up
+`incentive_burn` and the new APR on their own schedules (about a day). The 06:00 UTC Finalizer run
+on 2026-12-19 is the first clean rankings. The `output/` folder (live data copies, validation logs)
+is gitignored; regenerate with `scripts/validate_all_metrics.py` and `scripts/validate_chain_assumptions.py`.
+
+Open for review: 7-day emission averaging (single-epoch noise 10% to 25%), chain flow signal
+(`SubnetEmaTaoFlow`), validation gate price tolerance vs data age, SN5/SN123 stalled since about
+2026-12-16 (needs `aws_log_audit.sh`), what the zero-incentive earners on SN44/SN51/SN75 are.
