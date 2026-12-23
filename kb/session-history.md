@@ -1,4 +1,87 @@
 # Session History (archived from handoff.md)
+
+Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
+
+### Session 2026-12-12 to 2026-12-18 (remediation, review, deploy)
+
+Full account in `.kiro/steering/handoff.md` (section "What happened, in order") and
+`status-2026-12-18.html`. Summary: found production economic data at zero (scale_info
+wrapper TypeError), added hard daily invocation caps, tore down AiDevDayStack, redeployed twice,
+reviewed the math against Taostats and the chain, replaced the APY and owner signals, added golden
+tests and two independent validation scripts, deployed on 2026-12-18 17:30 UTC.
+
+### Session 2026-07-03 Findings (context for next agent):
+
+#### Accomplishments:
+- **P0 backlog cleanup verified**: Dead code (orchestrator/, collector/) already removed. pyproject.toml already pinned. Repo artifacts already cleaned. Only real fix: removed sys.path.insert from test_price_trend.py.
+- **Owner-concentration signal implemented**: New metric `compute_owner_concentration()` detects when subnet owner's coldkey is an earning miner. Linear risk = emission share captured. Fully wired: Processor reads raw/chain-data → computes → stores in derived metrics. Finalizer reads → adds to rankings.json as `owner_concentration` field [0.0, 1.0].
+- **13 new property tests**: 4 Hypothesis (200 examples each) + 9 deterministic edge cases. Total test count: 279.
+
+#### Key Design Decisions:
+1. **Linear risk model** (risk = owner_emission_share): No thresholds to calibrate. Monotone and interpretable. Owner capturing 60% gets risk 0.6, not a binary flag.
+2. **Complementary to self_mining_risk**: self_mining_risk detects validator-miner coldkey overlap. owner_concentration detects owner-as-miner regardless of validator independence. Both can be zero or both can flag simultaneously.
+3. **Reads already-collected data**: chain-data snapshot (SubnetOwner query) was being collected but not consumed by Processor. No new chain queries needed.
+
+#### Limitation:
+- Cannot detect owners using a DIFFERENT coldkey for mining (requires off-chain wallet graph analysis, future Stage 3+ work).
+
+### Session 2026-06-07 Findings (context for next agent):
+
+#### Major Accomplishments:
+- **APY formula finalized** — switched to simple APR (`daily_rate × 365 × 100`). No compound, no threshold, no overflow possible. Validated against all 129 live subnets: max 2787%, median 93%.
+- **Self-mining risk fixed** — tightened thresholds (diversity <10%, coldkey overlap ≥50% of validators). 98/129 false positives → 11/129 correctly flagged.
+- **Market Observer deployed and cleaned** — captures price + pool_tao every 60 min for all 129 subnets. Stripped dead alpha_out/pool_alpha fields.
+- **Stage 2 RESEARCH complete and deployed** — SubnetResearcher Lambda live, 22 repos mapped, CDK wired, Discovery staleness check working.
+- **Full audit completed** — all docs synced with code, stale tasks updated, dead code annotated.
+
+#### Key Lessons Learned (apply to future work):
+1. **Don't use compound annualization for yield that isn't auto-compounded.** Bittensor staking doesn't reinvest automatically. Simple APR is the honest number.
+2. **POC BEFORE building** — the "observed APY from Market Observer" effort (3 commits) was wasted because SubnetAlphaOut doesn't isolate emission from staker flow. A 5-minute POC would have caught this.
+3. **Threshold-based guards are whack-a-mole.** Edge cases always fall just below the threshold. Linear formulas that can't overflow are better than guarded exponential formulas.
+4. **Build consumers before infrastructure.** The Market Observer cache has zero readers. We built write-side first, but nothing benefits from it yet.
+5. **Static repo mappings rot fast.** 38-56% of community-maintained Bittensor repo links are dead within months. Always validate URLs on use.
+
+#### Current Production State:
+- Pipeline: **RUNNING** ✅ (re-enabled ~2026-07-01 after free tier reset)
+- Data: fresh daily — 129 subnets collected, rankings regenerated twice daily
+- Rankings: live at https://dkfh19zkgqq18.cloudfront.net (continuously updated)
+- Collector: ~131 invocations/day, avg 6.2s, 2-3 failures/day (self-healing via Discovery)
+- Market Observer: 24 invocations/day (hourly price + pool_tao cache)
+- Steady-state cost: ~8% of Lambda free tier (32K GB-s/month)
+- Tests: 279 passing
+- Tech debt: fully resolved (June 17 session)
+
+#### Pending Tasks (next session):
+
+**P1 — Option B: Price Trend Integration (COMPLETE ✅):**
+- [x] Read 7-day price history from DynamoDB HISTORY#{netuid}|{timestamp}
+- [x] Compute: 7-day price change %, volatility, trend direction
+- [x] Add to rankings JSON: price_trend_7d, price_volatility_7d, trend_direction
+- [x] Feed historical prices into compute_roi_estimates() for hold_vs_swap
+
+**P0 — Deploy and verify data/cost remediation (NEXT):**
+- [x] Finish AiDevDayStack teardown and verify no resources remain
+- [ ] Confirm S3 retention: raw 90d, derived metrics 180d, or export first
+- [ ] Review local diff, run `cdk diff`, deploy TaoPipeline from your terminal
+- [ ] Verify one full collection cycle: nonzero alpha/pool/yield/APY/reg cost,
+      non-empty staking rankings, incentive_burn present, no scale_info logs
+- [ ] Re-run cost and Free Tier audit after 7 days
+- [ ] Activate the `Project` cost allocation tag in Billing if tag-filtered budgets
+      are desired
+
+**P1 — Stage 3: STRATEGIZE (AFTER REMEDIATION):**
+- [ ] Design: given user profile (hardware, capital, risk), produce allocation recommendation
+- [ ] Consume rankings + research + price trends
+- [ ] Lambda stub exists in CDK (tao-strategizer)
+
+**P3 — Backlog:**
+- [ ] Stage 2 RESEARCH: LLM enrichment S3 drop-box (Phase 3 of research design)
+- [ ] Label slippage as "upper bound" in site HTML (done in JSON/schema, not in template)
+- [ ] Update validate_all_metrics.py for new fields (earning_miners_count, delegate_take, pool_tao)
+- [ ] Adapt validation gate for daily cadence (pre-deploy spot check currently uses live vs stale data)
+
+**Previous pause context**: A 3-day invocation spike (June 18-21) caused by Discovery re-scheduling race condition pushed GB-seconds to 450K/400K (13% over free tier). Root cause fixed in commit `d023f63`. Pipeline paused June 28, re-enabled after July free tier reset. See `kb/runbook-pipeline-pause-resume.md` for full root cause analysis and pause/resume SOP.
+
 ### Session 2026-06-01 Findings (context for next agent):
 
 #### Major Accomplishments:

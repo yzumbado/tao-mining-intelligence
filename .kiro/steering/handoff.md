@@ -7,8 +7,8 @@ inclusion: always
 ## Who Is the User
 
 - SDM at Amazon, strong software development knowledge
-- Wants a partnership, not a boss/subordinate dynamic — push back when something is wrong
-- Values rigorous thinking — proactively identify gaps, don't wait to be asked
+- Wants a partnership, not a boss/subordinate dynamic; push back when something is wrong
+- Values rigorous thinking; proactively identify gaps, don't wait to be asked
 - Prefers working backwards from usage scenarios
 - Communicates in English (native Spanish speaker)
 - Uses Kiro as the primary development environment
@@ -21,474 +21,332 @@ inclusion: always
 - **Keep documents in sync**: When you change requirements, update design, KB, and tasks too
 - **TDD is mandatory**: Write property test FIRST, then implement, then verify
 - **Validate assumptions with live data**: The Bittensor SDK has surprises (fields removed, types changed)
-- **Commit frequently**: After completing a phase or fixing a bug, commit and push
+- **Commit frequently**: After completing a phase or fixing a bug, commit. Push only when asked.
+- **Visual explanations**: for complex information the user wants a self-contained, visually rich HTML page (see the `*.html` files in the repo root for the style).
+- **Never deploy, commit or push without the user's approval.** Approval can be given once for a named batch of work.
 
-## Project Overview
+## START HERE: current state (verified 2026-12-18 ~18:00 UTC)
 
-An autonomous pipeline that continuously collects Bittensor subnet data, computes mining/validating intelligence metrics, and serves structured data to Kiro for TAO accumulation strategy decisions.
+**One paragraph.** The pipeline is deployed, running, and inside the AWS free tier. Production runs the code at
+`origin/main` (`a6bea6f`, deployed from `a1e7419`; the commit after it only touches docs). The 2026-12-18 deploy
+replaced the APY formula, replaced the owner-concentration signal with the incentive burn, fixed the density,
+reward-model and stake-history logic, and added hard cost caps. The math was checked against Taostats and
+against the live chain (15 subnets). Rankings on the live site are a mix of old and new values until the
+**06:00 UTC Finalizer run on 2026-12-19**, because each subnet only gets reprocessed on its own daily schedule.
+The first fully consistent rankings will be that run.
 
-**Primary goal**: Accumulate TAO through mining or validating — not USD conversion.
+### Environment and access (read this before trying anything on AWS)
 
-**Long-term vision**: A 7-stage autonomous TAO machine that discovers opportunities, researches requirements, builds mining agents, tests strategies, deploys on-chain, and self-optimizes. See `kb/product-vision-roadmap.md` for the full roadmap.
+- Account **651484323929** (personal, PAID plan with $0 credits), region **us-east-1**, CLI profile **`tao`**.
+  It is NOT an Isengard or Conduit account, so the Amazon `get_aws_creds` sandbox tool does not work for it.
+- **The agent sandbox cannot read `~/.aws`.** Every AWS command (deploy, logs, cost, invoke) must be run by the
+  user in their own terminal, who then pastes the output. The scripts in `scripts/` are written for that.
+- Repo: `git@github.com:yzumbado/tao-mining-intelligence.git`, branch `main`.
+- Live site: `https://dkfh19zkgqq18.cloudfront.net` (`/data/rankings.json`, `/data/staking_rankings.json`,
+  `/data/metadata.json`, `/data/briefing.json`, `/llms.txt`). Data bucket `tao-intelligence-651484323929`,
+  site bucket `tao-intelligence-site-651484323929`.
+- Python 3.12 venv in `.venv` (`pip install -e ".[dev]"`). The chain is public: `bittensor.AsyncSubtensor()`
+  needs no credentials, so the validation scripts run anywhere with internet.
 
-**Current stage**: Stage 1 (COLLECT) and Stage 2 (RESEARCH) are deployed. The ScaleType/zero-data bug and the cost guardrails were fixed and DEPLOYED on 2026-12-15 (339 tests). SN1 and SN95 were verified end to end with real values; the other subnets recover as each one's daily schedule fires, and rankings.json refreshes at the next Finalizer run. Next meaningful work after the 24-hour full-cycle check: Stage 3 (STRATEGIZE).
+### What is deployed and what is not
 
-**Stage summary** (see `kb/product-vision-roadmap.md` for full detail):
-```
-Stage 1: COLLECT    ✅   — on-chain data, metrics, rankings (daily per subnet, twice-daily rankings)
-Stage 2: RESEARCH   ✅   — GitHub repo analysis, hardware requirements (7-day cycle)
-       + Market Observer — price + pool_tao every 60 min (accumulating data, no consumers yet)
-Stage 3: STRATEGIZE ← NEXT — given my resources, which subnets to enter?
-Stage 4: BUILD             — generate/adapt mining agents
-Stage 5: TEST              — simulate before risking TAO
-Stage 6: DEPLOY            — register on-chain, deploy compute
-Stage 7: OPTIMIZE          — compare actual vs predicted, self-improve
-```
+| Item | State |
+|---|---|
+| Collector, Processor, Finalizer, Discovery, Researcher, Market Observer, Strategizer Lambdas | Deployed, `UPDATE_COMPLETE` 2026-12-18 ~17:31 UTC |
+| Daily invocation caps (`execution_budget.py`) and zero retries | Deployed |
+| ScaleType fix (`chain_values.to_int`) | Deployed (live data is non-zero for 141 subnets) |
+| Alpha APR (net, gross, root share) and staking rankings on it | Deployed; visible per subnet as it is reprocessed |
+| Incentive burn replaces owner concentration; burn neuron excluded from miner yield, reward model and density | Deployed; same |
+| Density counts only neurons with incentive > 0 | Deployed |
+| Stake-history latest-days fix, miners-only reward model, conformance alarm | Deployed |
+| `scripts/verify_deploy.sh`: SN1 and SN95 all checks pass after the deploy | Done |
+| 06:00 UTC 2026-12-19 Finalizer run | **Pending: first clean rankings. Validate it (see "Next actions")** |
 
-## Bittensor in 60 Seconds
+### Test and verification state
 
-Bittensor is a decentralized network where ~138 **subnets** compete for TAO tokens (like ETH for Ethereum). Each subnet is a marketplace for a specific AI task — computer vision, LLM inference, data storage, etc. Two roles:
+- **356 tests pass** (141 property, 180 unit, 6 integration, 29 CDK). `pytest tests/ -q`, about 40 seconds.
+- `tests/unit/test_golden_chain.py` pins the math to values recorded from the chain and from Taostats
+  (SN1, SN64, SN95, fixture `tests/fixtures/chain_golden.json`): emission conservation, root proportion
+  (13.48%, 19.35%), validator alpha share, incentive burn (0.522, 1.0, 0), SN1 miner yield 2.30 TAO/day,
+  gross APR (67.1, 35.0, 82.4), density.
+- `scripts/validate_chain_assumptions.py` (read-only, public chain, 15 subnets): 15/15 pass root proportion,
+  burn, APR re-derivation, validator share 0.50. Output `output/chain-assumptions.json`.
+- `scripts/validate_all_metrics.py` compares LIVE output with values re-derived from raw chain storage (no call
+  into `MetricsEngine`). Before the deploy it failed on APY (expected) and on price drift of 0.2% to 7.6%
+  (data age, not a defect). Re-run it after the 06:00 UTC 2026-12-19 Finalizer run.
+- `scripts/verify_deploy.sh`: runs the collector for chosen subnets, waits for the Processor, checks derived values.
 
-- **Miners** provide work (GPU compute, AI inference) and earn TAO based on quality
-- **Validators** score miners' work and earn TAO for maintaining quality
+### Cost and safety bounds (all in code, do not loosen without review)
 
-Each subnet has its own **alpha token** (like an LP token) that trades against TAO on an AMM pool. When you stake/mine on a subnet, you earn alpha which you convert to TAO.
+- Daily invocation caps per UTC day, DynamoDB atomic counter `BUDGET#<date>` / component, TTL 48 h, fails closed:
+  collector 200, processor 400, discovery 24, market_observer 24, finalizer 2, researcher 200, strategizer 2.
+- Timeouts and memory: collector 30 s / 1024 MB (reserved concurrency 10), processor 15 s / 512 MB,
+  finalizer 120 s / 512 MB, discovery 60 s / 256 MB, researcher 30 s / 256 MB, market observer 120 s / 256 MB,
+  strategizer 60 s / 256 MB. All retries are 0.
+- Worst case if every invocation hits its timeout: 351,900 GB-s per 30-day month (363,630 for 31 days), against
+  a free tier of 400,000. `tests/cdk/test_pipeline_stack.py` recomputes this from the synthesized template and
+  fails if it exceeds the free tier. Measured usage is about 75K GB-s/month.
+- S3 lifecycle: raw data expires after 90 days, derived metrics after 180. DynamoDB TTL is on.
+- Baseline cost is about $0.30 to $0.40 a month (S3, ECR and DynamoDB are not free in this account). Budget
+  `tao-pipeline-monthly-limit-v2` ($1) emails at 50% actual and 100% forecast to yzumbado@gmail.com. The single
+  allowed Cost Anomaly monitor already existed, so CDK does not create one; its threshold was set to $1 with
+  `scripts/tighten_anomaly_alerts.sh --apply` (done, outside CDK).
+- 10 CloudWatch alarms (the free limit), all routed to SNS email: DLQ not empty (x2), conformance findings,
+  market observer failing, subnets stale, schedules low, and an error alarm per Lambda for collector, processor,
+  finalizer, discovery (error alarms fire at 1 error).
+- June 2026 cost spike ($57) was CloudFront invalidations (37,445 paths) from the old per-subnet Finalizer runs,
+  not Lambda. Now one `/*` invalidation per Finalizer run, 2 runs a day.
 
-**Our pipeline answers**: "Which of the 138 subnets should I register on to earn the most TAO?" — considering yield, competition, risk, and liquidity. Think of it as a Bloomberg terminal for Bittensor mining opportunities.
+### Operational traps (found by reading the code, not yet fixed)
 
-## How the Output Is Used
+1. **The Finalizer cap is 2 per day and two schedules use both slots (06:00 and 18:00 UTC).** A manual Finalizer
+   invocation spends a slot and makes the next scheduled run return `budget_exhausted`. Do not run it by hand
+   unless you accept that. Same for Discovery (cap 24, hourly schedule). Fix options: raise the Finalizer cap
+   to 3 (costs at most 3,600 GB-s a month of ceiling, still under the free tier) or delete the item
+   `PK=BUDGET#<date>, SK=finalizer` in DynamoDB. Not done; needs a deploy.
+2. **The collector cap (200) leaves about 59 runs of headroom over 141 subnets.** `verify_deploy.sh` and any
+   manual invocation spend from it. Each new subnet shrinks the margin by one.
+3. **Single-epoch emission is noisy.** The metagraph emission is the last epoch scaled by 7200/tempo. Measured on
+   2026-12-18: total emission was 0.72 to 1.11 of nominal (0.82 x 7200 alpha a day) across 15 subnets
+   (SN3 0.88, SN51 1.11, SN136 0.90). Yield and APR therefore carry 10% to 25% noise per snapshot.
+   Validators always hold 50% of it, so ratios are stable and absolute TAO values are not.
+4. **`taoflow_health` is a stub.** The Processor calls `compute_taoflow_health([], [])`, so every subnet is
+   HEALTHY and the `taoflow_status` on the site carries no information. The stake and emission histories
+   it needs are stored in DynamoDB (`get_stake_history`, `store_daily_emission`) but not read here.
+5. **`scripts/strategy.py` has a hard 50% APY floor** from the old formula. With the corrected net APR most subnets
+   sit at 25% to 65%, so the floor now excludes most of them. Strategizer scoring tiers (20/100/300%) still fit.
+   Recalibrate before Stage 3 work.
 
-The user (or Kiro agent) reads our `rankings.json` and makes decisions like:
-- "SN44 has 82% APY and low self-mining risk → stake 1000τ there"
-- "SN97 scores 0.0 (self-mining=1.0) → avoid, emissions will be blocked"
-- "SN9 yields 95τ/day but only 1 earning miner → extreme WTA, only enter if I can be top"
-- "SN95 owner_concentration=1.0 → owner controls all miner emission, proprietary software locks out competition"
-- "SN9 yields 95τ/day but only 1 earning miner → extreme WTA, only enter if I can be top"
+6. **The staleness alarm needs 10 or more stale subnets for 2 hours** (`tao-subnets-stale`, metric `StaleSubnets`,
+   threshold 10). One or two stalled subnets, like SN5 and SN123, never alarm. "Stale" means the newest of
+   `collected_at`, `processed_at`, `collection_attempt_at` is older than `max_staleness_hours` (default **26**,
+   overridable by the DynamoDB item `CONFIG|REFRESH_POLICY`; `OPERATIONS.md` shows an old example with 4).
+   A failed attempt sets `collection_attempt_at`, so Discovery waits the full 26 h before retrying that subnet.
+   That is the leading hypothesis for SN5 and SN123 (several failed days in a row).
+
+### Known defects and open questions (priority order)
+
+| # | Item | Notes |
+|---|---|---|
+| 1 | **SN5 and SN123 stopped updating about 45 hours before 2026-12-18 16:30 UTC** | Cause unknown. Needs `AWS_PROFILE=tao bash scripts/aws_log_audit.sh` (existing `output/aws-log-audit.md` is from 2026-12-13). Leading hypothesis: repeated collector failures plus the 26 h cooldown (trap 6). Check their schedules (`tao-subnet-5`, `tao-subnet-123`) and `collection_attempt_at` cooldown. SN133 was at 29 h. |
+| 2 | Flow signal measures alpha-stake compounding, not TAO flow | `Net TAO Flow` uses the sum of validators' alpha stake day over day, saturating sigmoid at 500. The chain's `SubnetEmaTaoFlow` is already collected (`raw/chain-data`, key `subnet_ema_tao_flow`) and should replace it. |
+| 3 | Zero-incentive earners | SN44 has 13 neurons earning half its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74, SN107: 1). They are not counted as miners or validators. What they are is unexplained; probably also the "extra 7.3% emission" seen on SN44 on 2026-12-15. |
+| 4 | Validation gate price tolerance (2%) ignores data age | Data can be a day old, prices move. Compare to the price at snapshot time or widen with age. `deploy.sh --skip-validation` is the workaround. |
+| 5 | Researcher runs about 126 times a day against about 20 expected | Cost impact is negligible (about 59 GB-s a month); cause not understood. Cap is 200. |
+| 6 | Market Observer history should be verified after the deploy | It had written no history in production because of the same scale_info bug. Check `HISTORY#` items and that `price_trend_7d` is non-zero. |
+| 7 | Small SN136-type subnets show APR above 100% | SN136 net APR 150% with 90% root share on a tiny alpha stake. Correct per formula, but not investable at size. Consider a minimum validator-alpha-stake or liquidity filter in the staking rankings. |
+| 8 | Housekeeping | 56 old ECR images; activate the `Project` cost allocation tag in Billing if tag-filtered budgets are wanted; `Stage 3 STRATEGIZE` not started. |
+
+### Next actions for the next agent (in order)
+
+1. After **06:00 UTC 2026-12-19**: fetch `/data/rankings.json` and check every one of the 141 rows has
+   `incentive_burn`, `alpha_apr_gross_percent`, `root_proportion`; `staking_rankings.json` is non-empty and
+   has `gross_apr_percent`; SN9 is no longer first on a 49% APY; SN95 and other 100%-burn subnets have yield 0.
+   Then run `python scripts/validate_all_metrics.py` (APY rows should pass, SN44 density should pass).
+2. Ask the user to run `scripts/aws_log_audit.sh` and diagnose SN5 and SN123 (defect 1).
+3. Decide with the user: Finalizer cap 2 to 3 (trap 1), `taoflow_health` real inputs (trap 4), 7-day emission
+   averaging (trap 3), `SubnetEmaTaoFlow` for the flow signal (defect 2).
+4. Recalibrate `scripts/strategy.py` and the Strategizer to the corrected APR scale, then Stage 3.
+
+## What the numbers mean (metric semantics, as deployed)
+
+Each is a pure function in `lambda/src/processor/metrics.py` (docstrings carry the formula, status and validation).
+The generated reference is `kb/metrics-reference.md` (`python scripts/generate_metrics_reference.py`).
+
+- **Emission**: the metagraph `E` is alpha per tempo. Daily alpha = `E x 7200 / tempo`. Nominal subnet total is
+  0.82 x 7200 alpha a day (18% goes to the owner and is not in the metagraph). Of that, validators (D > 0) get 50%
+  and miners 50%.
+- **Root proportion** (`chain_values.root_proportion`): `tao_root x tao_weight / (tao_root x tao_weight + alpha_in
+  + alpha_out)`, with `tao_root = SubnetTAO(0)`, `tao_weight = TaoWeight / 2^64-1` (0.18). Matches Taostats exactly
+  (SN1 13.48%, SN95 19.35%). It is the share of validator dividends paid to root (TAO) stakers.
+- **Alpha APR** (`compute_alpha_apr`, stored as `real_apy_percent` = NET, plus `alpha_apr_gross_percent`):
+  `gross = (1 - root_proportion) x validator_emission_per_day / alpha_staked_on_validators x 365 x 100`,
+  `net = gross x (1 - average delegate take)`. Simple APR, no compounding, alpha-denominated (no price change).
+  The field name `real_apy_percent` is kept for consumers; it is the net figure.
+- **Incentive burn** (`compute_incentive_burn`, rankings field `incentive_burn`): the incentive held by the neuron
+  whose hotkey equals `SubnetOwnerHotkey`. The chain burns it. Taostats calls it "Incentive Burn" (SN1 52%, SN95 100%).
+  That neuron is excluded from miners (`real_miners`) for yield, reward model and density.
+- **Net TAO yield** (`compute_roi_estimates`): average daily alpha of EARNING miners (incentive > 0, dividends == 0,
+  emission > 0, burn neuron excluded) x alpha price. On winner-take-all subnets the average overstates what a new
+  miner earns; read it with `reward_model` and `earning_miners_count`.
+- **Competitive density**: earning miners (same set as yield) divided by max UIDs.
+- **Attractiveness score**: risk-adjusted yield. Multiplied by `1 - max(self_mining_risk, incentive_burn)`.
+- **Reward model**: classified from earning miners only (1 or 2 earners is WINNER_TAKES_ALL, none is UNKNOWN).
+- **Net flow EMA**: see defect 2. **Taoflow health**: see trap 4.
+
+## What happened, in order (2026-12-12 to 2026-12-18)
+
+1. Pipeline had been paused in June (free-tier overrun) and re-enabled around 2026-07-01. On 2026-12-12 the
+   user took ownership and asked for a guarantee that it stays within the free tier.
+2. Audit scripts showed all economic fields were zero for all 138 subnets. Root cause: the chain returns
+   `scale_info` wrapper objects, `int(wrapper)` raised TypeError, the collector caught it and skipped the write.
+   Fix: `chain_values.to_int`. Cost audit: June $57 was CloudFront invalidations ($47.98) and S3, not Lambda.
+3. AiDevDayStack (unrelated project in the same account) was deleted and verified gone.
+4. Cost guardrails added and deployed: daily caps, timeouts, zero retries, collection cooldown, S3 lifecycle,
+   alarms to email, budget v2. A first deploy rolled back on the anomaly-monitor limit; fixed.
+5. A worst-case calculation error (531,900 GB-s) was caught and corrected (processor 15 s / 400 a day), with a CDK test.
+6. Product review (math, process, tests): found the stake-history bug (oldest 8 days), no owner penalty in the
+   score, reward model fed validators, a circular validation gate, and an APY that divided by the AMM pool
+   alpha (error from -61% to +58%).
+7. The user pasted Taostats pages for SN1 and SN95. They corrected two of my own proposals: dividing by validator
+   stake weight is wrong (root TAO is about 42% of weight but gets 13.48% of dividends), and "owner concentration"
+   is really the incentive burn. Golden fixture recorded.
+8. Implemented with tests first, validated against the live chain on 15 subnets, committed, deployed 2026-12-18.
+
+Earlier history: `kb/session-history.md`. Architecture decisions: `kb/architecture-decisions.md` (Decision 19+).
 
 ## How to Orient Yourself
 
-1. **Start here**: This file (handoff.md) — project context, pending tasks, session history
-2. **Architecture**: `.kiro/specs/tao-mining-intelligence-pipeline/design.md` — 425-line system design (rewritten 2026-06-03)
-3. **Requirements**: `.kiro/specs/tao-mining-intelligence-pipeline/requirements.md` — 19 requirements (rewritten 2026-06-03)
-4. **Coding standards**: `.kiro/steering/coding-standards.md` — ALWAYS follow these
-5. **Current work**: `kb/epic-metrics-validation.md` — active epic with pending tasks
-6. **Knowledge base**: `kb/` directory — research findings, architecture decisions, validation audits
-7. **Validated SDK behavior**: SDK Gotchas section below + `kb/bittensor-mining-research.md`
+1. This file.
+2. `status-2026-12-18.html` (visual status and validation), `math-and-test-review.html` (full review),
+   `apy-explained.html` (the APY problem and the Taostats cross-check), `architecture-review.html` (cost design).
+3. `AGENTS.md` (short rules), `README.md` (overview), `OPERATIONS.md` (commands and runbooks).
+4. `.kiro/steering/coding-standards.md` (always follow), `.kiro/specs/` (original design; partly historical).
+5. `kb/` (research and decisions). `kb/archive/` is historical.
 
 ## Pipeline Data Flow
 
 ```
-Discovery Lambda (hourly safety net)
+Discovery Lambda (hourly safety net, cap 24/day)
     ├── Queries chain for active subnets
-    ├── Checks collected_at/processed_at/collection_attempt_at for staleness (>26h)
-    └── Creates EventBridge schedules for new/stale subnets (zero retries)
+    ├── Checks collected_at / processed_at / collection_attempt_at for staleness (>26h)
+    ├── Creates one-time EventBridge schedules for new or stale subnets (zero retries)
+    └── Schedules the Researcher for subnets whose research is older than 7 days
                 │
                 ▼
-EventBridge Scheduler (one-time, per subnet, self-perpetuating every 24h)
+EventBridge Scheduler (one-time schedule per subnet, `tao-subnet-<netuid>`, self-deleting)
                 │
                 ▼
-SubnetCollector Lambda (one subnet per invocation, once per day)
+SubnetCollector Lambda (one subnet per invocation, once a day, cap 200/day)
     ├── Records collection_attempt_at before chain I/O
-    ├── Collects metagraph from Bittensor chain
-    ├── Collects hyperparameters, alpha price, reg cost, delegate_take
-    ├── Unwraps scale_info storage values via src.chain_values.to_int
-    ├── Validates (warn on quality issues, don't reject)
-    ├── Stores raw snapshot to S3 (with collected_at, source_block)
-    └── Sends SQS message → Processing Queue
+    ├── Collects metagraph, hyperparameters, alpha price (and root proportion), registration cost,
+    │   delegate take, and per-subnet chain data (incl. SubnetOwner, SubnetOwnerHotkey, SubnetEmaTaoFlow)
+    ├── Unwraps scale_info storage values with src.chain_values.to_int
+    ├── Validates (warns, does not reject), stores raw snapshots to S3
+    └── Sends an SQS message to the processing queue
                 │
                 ▼
-Processor Lambda (one invocation per subnet)
-    ├── Reads raw snapshot from S3
-    ├── Reads previous-day snapshot for trend comparison
-    ├── Runs MetricsEngine (pure functions) on the data
-    ├── Stores derived metrics to S3 (with processed_at)
-    ├── Writes profiles to DynamoDB (with processed_at)
-    └── Creates next EventBridge schedule (+24h ±10 min, zero retries)
+Processor Lambda (one subnet per invocation, cap 400/day)
+    ├── Reads raw snapshot, alpha-prices, chain-data, previous-day snapshot
+    ├── Runs MetricsEngine (pure functions), excludes the burn neuron from miner statistics
+    ├── Writes derived metrics to S3 and split profiles to DynamoDB
+    └── Creates the next one-time schedule (+24 h, +/-10 min jitter)
                 │
                 ▼
-Finalizer Lambda (twice daily: 06:00 + 18:00 UTC via EventBridge)
-    ├── Reads ALL derived metrics from S3 (today + yesterday fallback)
-    ├── Parallel reads via ThreadPoolExecutor (16 workers)
-    ├── Generates rankings (20 fields per subnet, up to 138 subnets)
-    ├── Generates staking rankings (per-subnet delegate_take)
-    ├── Generates daily briefing (alerts, new subnets)
-    ├── Generates HTML site → S3 → CloudFront
-    └── Stores rankings + briefing to S3 + DynamoDB
+Finalizer Lambda (06:00 and 18:00 UTC, cap 2/day, 120 s)
+    ├── Reads all derived metrics from S3 (today, falls back to yesterday), 16 parallel readers
+    ├── Builds rankings (score, APR, burn, yield, risk), staking rankings, briefing, conformance checks
+    ├── Generates the HTML site, uploads to the site bucket, one CloudFront invalidation
+    └── Publishes ConformanceFindings metric (alarm `tao-conformance-findings`)
 ```
 
-**Independent loops (not in the Stage 1 chain):**
-```
-SubnetResearcher Lambda (one subnet, 7-day cycle)
-    ├── Triggered by Discovery (research staleness > 7 days)
-    ├── Fetches GitHub repo: README, Dockerfile, deps
-    ├── Deterministic parsing: GPU, model type, difficulty
-    └── Stores RESEARCH#latest to DynamoDB
-
-Market Observer Lambda (all subnets, every 60 min via EventBridge)
-    ├── Queries chain: alpha_price + pool_tao per subnet
-    ├── Writes CACHE#{netuid}|MARKET_DATA (latest for any consumer)
-    └── Appends HISTORY#{netuid}|{timestamp} (time-series, 30-day TTL)
-```
-
-## Reference Implementation: Collector Lambda
-
-The SubnetCollector is the completed reference for how Lambda handlers should be built. Use it as the pattern for new handlers:
-
-- **Handler**: `lambda/src/subnet_collector/handler.py` — module-level singletons for config/state/storage, `handle()` entry point, full instrumentation
-- **Pattern**: Module caches (`_config`, `_state_manager`, `_storage`), reset in test fixtures. Tests use `@mock_aws` + moto. Each test class covers one concern.
+Independent loops: **Researcher** (GitHub repo analysis, 7-day cycle), **Market Observer** (price and pool of all
+subnets hourly, history in DynamoDB with 30-day TTL, no consumers yet), **Strategizer** (Stage 3 stub, no trigger).
+The Processor no longer invokes the Finalizer (older docs say it does; they are wrong).
 
 ## Key Architecture Decisions
 
-- **Container Image Lambda** (not zip) — Bittensor SDK is 200-300MB
-- **Self-scheduling per-subnet loops** (AD18) — each subnet refreshes independently at daily cadence
-- **EventBridge Scheduler one-time schedules** — self-cleaning, exact timing, no orchestrator in hot path
-- **Discovery Lambda** (hourly) — safety net for new/stale subnets, not a coordinator
-- **Rankings generated twice daily** — recomputed at 06:00 + 18:00 UTC from all available derived metrics
-- **Two S3 buckets** — private data + CloudFront-only site
-- **DynamoDB single-table** with split profiles (400KB limit)
-- **Jinja2 + Tailwind CSS** (not MkDocs) — direct HTML generation
-- **Configurable thresholds** in DynamoDB (editable via AWS Console)
-- **Execution budgets** — DynamoDB atomic per-day counters cap each Lambda. Combined with timeouts, the pipeline is bounded to 351,900 GB-s/month even if every invocation times out. Fails closed on counter errors.
-- **Explicit retry caps** — Scheduler targets and Lambda async invoke configs use zero retries. Discovery is the only recovery path, with collection_attempt_at cooldown.
-- **Chain storage value unwrapping** — `src/chain_values.to_int()` handles scale_info wrappers; raw int() caused silent zero data.
-- **Alarm routing** — all 10 free-tier alarms notify SNS email. Market Observer alarm uses observed-subnet count, not Lambda Errors.
-- **Circuit breaker** + per-operation timeouts
-- **Validation warns, doesn't reject** — data quality flag in metadata, processing continues
+- Container-image Lambdas (Bittensor SDK is 200 to 300 MB), ARM64.
+- Self-scheduling per-subnet loops (AD18), one-time EventBridge schedules, Discovery as safety net.
+- Rankings twice a day, two S3 buckets (private data, CloudFront-only site), DynamoDB single table with split profiles.
+- Execution budgets, zero retries, collection cooldown (cost safety is enforced in code and tested in CDK).
+- Chain values are unwrapped through one helper; never call `int()` on a storage query result.
+- Validation warns but does not reject. Conformance checks log findings and never block the pipeline.
+- Golden tests from recorded chain and Taostats values are the arbiter of formula correctness. Property tests
+  only prove structure (bounded, monotone, finite); the 2026-06-03 and 2026-12-15 failures both passed them.
 
-## SDK Gotchas (Validated Live)
+## Chain and SDK gotchas (validated live)
 
-- `blocks_since_last_step` is a **plain int scalar**, NOT per-neuron array — cannot index with `[i]`
-- `mg.n` is a **numpy ndarray scalar** — use `int(mg.n)` for range() and JSON serialization
-- `mg.block` is a **numpy ndarray scalar** — this is the current chain block, use `int(mg.block)`
-- `mg.block_at_registration[0]` is NOT the current block — it's UID 0's registration block (historical)
-- `mg.hotkeys[i]` returns plain `str` — no cast needed
-- `R` (rank) and `T` (trust) fields **don't exist** in SDK v10
-- Emission is in **alpha tokens per tempo** — multiply by `7200/tempo` for daily
-- `active` field is int64 (0/1), not bool — cast with `bool()`
-- Registration cost from chain is in RAO — divide by 1e9 for TAO
-- `get_subnet_price()` returns a Balance object — use `float(price)`
-- Only 4/247 miners earn on SN1 (extreme Winner-Takes-All)
-- Finney endpoint sometimes hangs — circuit breaker handles this
-- No NaN/Inf observed in emission arrays on SN1 (but guard against it)
-- `mg.AS` includes **consensus-locked alpha beyond the pool** — NOT pure staked alpha. For APY, use `pool_tao / alpha_price` as denominator.
-- `mg.S` is NOT just TAO stake — it's total effective weight (alpha + root-weighted TAO). `sum(mg.S) * price > TVL`.
-- `mg.TS` = `mg.S - mg.AS` (root TAO portion only), NOT total_stake = S + AS.
+- `scale_info` wrappers: storage queries can return wrapper objects; use `to_int`. Strings and tuples vary by item
+  (`SubnetEmaTaoFlow` is a tuple `(block, {bits})`).
+- `mg.n`, `mg.block` are numpy scalars; cast with `int()`. `mg.hotkeys[i]` is a plain str. `active` is int64.
+- `R` and `T` do not exist in SDK v10. `blocks_since_last_step` is a scalar.
+- Emission is alpha per tempo; daily = `E x 7200 / tempo` (see trap 3 for noise).
+- Registration cost and pool values are in RAO; divide by 1e9. `get_subnet_price()` returns a Balance; use `float()`.
+- `mg.S` is total effective weight (alpha plus root-weighted TAO). `mg.AS` is alpha stake; sum of `AS` over
+  validators with `D > 0` is the APR denominator. `mg.TS` is documented as the root TAO portion and reads 0 on the neurons checked.
+- `SubnetOwnerHotkey` is a plain SS58 string; its metagraph neuron carries the burned incentive. On SN44 that neuron
+  has incentive 1.0 and emission 0.
+- `TaoWeight` is a u64 fraction (divide by 18446744073709551615). `SubnetTAO(0)` is root TAO.
+- Taostats "Vali/Alpha" = `(1 - root_proportion) x 41%`; "Vali/Root" = `root_proportion x 41%`.
+- The Finney endpoint sometimes hangs; circuit breaker and per-operation timeouts handle it.
+- Slippage uses constant-product math; Bittensor uses concentrated liquidity, so it is an upper bound.
 
-## Dead Ends — Do NOT Repeat
+## Dead Ends: do NOT repeat
 
-These approaches were tried and failed. Do not re-attempt without new evidence:
-
-1. **Compound APY annualization** — `(1+daily_rate)^365` explodes at daily rates >0.5%. Was adjusted 6 times with different thresholds (200%, 3%, 0.5%), always had edge cases. Final solution: simple APR (`rate × 365 × 100`). Never overflow, never needs a guard.
-
-2. **Observed APY from SubnetAlphaOut delta** — AlphaOut grows from BOTH emission AND staker inflow. Cannot isolate emission. Produces 38× overstated numbers. Tried and removed in June 2026.
-
-3. **bittensor.ai API** — Cloudflare-protected, returns challenge pages. Cannot scrape.
-
-4. **taostats API** — Requires paid Pro key. We use their documented methodology as reference but can't call their endpoints.
-
-5. **Static repo URL mappings as truth** — 38-56% go stale within months. Always validate URLs before fetching.
-
-6. **Market Observer cache as APY data source** — The cache stores price + pool_tao. This is NOT enough for APY (need emission, which comes from metagraph). APY correctly computed from Collector's metagraph snapshot.
+1. **Compound APY annualization**: explodes at daily rates above 0.5%. Use simple APR.
+2. **Observed APY from SubnetAlphaOut delta**: includes staker inflow; overstated 38x.
+3. **bittensor.ai API** (Cloudflare) and **Taostats API** (paid key): cannot call. The user can paste Taostats pages;
+   `https://taostats.io/subnets/<netuid>` shows Root Proportion, Incentive Burn, Vali/Alpha, Validator/Day.
+4. **Static repo URL mappings** rot (38% to 56% dead within months); validate on use.
+5. **Market Observer cache as an APY source**: no emission in it.
+6. **Dividing validator emission by AMM pool alpha** (`pool_tao / alpha_price`): the old pipeline formula. Error -61% to +58%.
+   Pool alpha is not what delegators hold.
+7. **Dividing by validator stake weight `S`**: counts root TAO at full weight (about 42% of S on SN1) although
+   root stakers receive only `root_proportion` of dividends. Gave 44.9% on SN1 against the correct 67.1% gross.
+8. **Root proportion removed from APY** (the 2026-06-01 audit advice in `kb/metrics-math-audit-2026-06-01.md`): that
+   audit concluded to drop it. The 2026-12-18 Taostats comparison shows root proportion must be applied;
+   the audit note is superseded.
+9. **Owner-coldkey emission share as the "owner" risk**: overstates when the owner also runs real miners, and
+   misses the real mechanism. The chain-level signal is the owner-hotkey neuron's incentive (burn).
+10. **Reserved concurrency alone as a cost cap**: limits parallelism, not daily work. Use the invocation budget.
+11. **Moving data to Glacier or DynamoDB provisioned capacity** to save cents: min-duration and object overhead fees,
+    throttle risk. Rejected.
+12. **Thresholds as guards for formulas** (whack-a-mole). Prefer formulas that cannot overflow.
 
 ## Code Structure
 
 ```
 lambda/src/
-├── config.py              # PIPELINE_ENV switching (local vs aws)
-├── instrumentation.py     # Tracing with trace_id propagation
-├── validation.py          # Data validation at ingestion (incl. NaN/Inf guard)
-├── circuit_breaker.py     # Circuit breaker + timeout utilities
-├── thresholds.py          # Configurable parameters with defaults
-├── chain_values.py        # scale_info wrapper unwrapping (to_int)
-├── execution_budget.py    # Hard daily invocation limits + fail-closed guard
-├── sanity_check.py        # Post-processing data quality checks
-├── lambda_patch.py        # Bittensor multiprocessing.Queue patch for Lambda
-├── models/
-│   ├── enums.py           # All enumerations
-│   └── schemas.py         # All Pydantic v2 data models
-├── state/
-│   └── state_manager.py   # DynamoDB FSM + config + hotkey tracking
-├── storage/
-│   └── storage_layer.py   # S3/local filesystem with compression
-├── discovery/
-│   └── handler.py         # ✅ Discovery Lambda (hourly safety net)
-├── subnet_collector/
-│   └── handler.py         # ✅ SubnetCollector Lambda (one subnet per invocation)
-├── processor/
-│   ├── metrics.py         # ALL algorithms (17 pure functions, no AWS)
-│   └── handler.py         # ✅ Processor Lambda (metrics + profiles + hotkeys)
-├── finalizer/
-│   └── handler.py         # ✅ Finalizer Lambda (briefing + ranking + site + conformance)
-├── site_generator/
-│   └── generator.py       # ✅ Jinja2 HTML generation
-├── researcher/
-│   └── handler.py         # ✅ Stage 2 subnet repo research
-└── market_observer/
-    └── handler.py         # ✅ High-frequency cache + time-series (60-min cadence)
+├── config.py, instrumentation.py, validation.py, circuit_breaker.py, thresholds.py, sanity_check.py, lambda_patch.py
+├── chain_values.py        # to_int (scale_info), root_proportion
+├── execution_budget.py    # daily invocation caps, fails closed
+├── models/                # enums.py, schemas.py (Pydantic v2)
+├── state/state_manager.py # DynamoDB: FSM, config, profiles, stake/emission history, budget counters
+├── storage/storage_layer.py
+├── discovery/             # hourly safety net (handler in __init__.py, re-exported by handler.py)
+├── subnet_collector/      # one subnet per invocation
+├── processor/metrics.py   # MetricsEngine: 19 pure functions
+├── processor/handler.py   # derived metrics, profiles, next schedule
+├── finalizer/handler.py   # rankings, staking rankings, briefing, conformance, site, invalidation
+├── site_generator/        # Jinja2 (templates in lambda/templates)
+├── researcher/            # Stage 2 GitHub research
+├── market_observer/       # hourly price and pool, history
+└── strategizer/           # Stage 3 stub: scoring.py, optimizer.py, validator_leaderboard.py, realized_return.py
+cdk/stacks/pipeline_stack.py   # whole infrastructure, one stack `TaoPipeline`
+tests/{properties,unit,integration,cdk}, tests/fixtures/chain_golden.json
+scripts/                       # deploy.sh, verify_deploy.sh, validate_*.py, aws_*_report/audit.sh, teardown, tighten_anomaly_alerts.sh
 ```
 
-## What's Next (Post-Development)
+## Tools you have for verification (and how to use them)
 
-### Production Status: REMEDIATION DEPLOYED 2026-12-15, FULL-CYCLE CHECK PENDING
+| Need | Command (run from repo root, venv active) | Where it runs |
+|---|---|---|
+| All tests | `pytest tests/ -q` | anywhere |
+| Is my math right on live chain? | `python scripts/validate_chain_assumptions.py [netuid ...]` | anywhere with internet |
+| Does the live output match the chain? | `python scripts/validate_all_metrics.py` | anywhere with internet |
+| Is the live site healthy? | `curl https://dkfh19zkgqq18.cloudfront.net/data/rankings.json` and inspect | anywhere |
+| Deploy | `AWS_PROFILE=tao bash scripts/deploy.sh --skip-validation 2>&1 \| tee output/deploy.txt` | user terminal |
+| Post-deploy check | `AWS_PROFILE=tao bash scripts/verify_deploy.sh [netuid ...]` | user terminal |
+| AWS state, cost, logs | `scripts/aws_status_report.sh`, `aws_cost_audit.sh`, `aws_log_audit.sh` (write to `output/`) | user terminal |
+| Regenerate metric docs | `python scripts/generate_metrics_reference.py` | anywhere |
 
-The stack was updated on 2026-12-15 (UPDATE_COMPLETE; first attempt rolled back
-on the anomaly-monitor limit). Code is still uncommitted in git. Before the
-deploy, live rankings (139 subnets) had all economic fields at zero. After it,
-SN1 and SN95 verified with real values (scripts/verify_deploy.sh: 14/14 checks).
-The remaining subnets update as their schedules fire over ~24h.
+`output/` is gitignored; it holds local evidence (live copies, audits, validation logs) and will not exist on a fresh clone.
 
-- HourlyDiscovery (every 1h) → **ENABLED** — 24 invocations/day, 0 errors
-- DailyFinalizer (06:00 UTC) → **ENABLED**
-- DailyFinalizerEvening (18:00 UTC) → **ENABLED**
-- MarketObserverSchedule (every 60 min) → **ENABLED** — 24 invocations/day
-- EventBridge Scheduler → **138 subnet schedules ENABLED**
+## Pending long-term work
 
-**Data health (verified live 2026-12-13)**:
-- alpha_price, pool_tao_liquidity, net_tao_yield, real_apy_percent,
-  registration_cost_tao, price_trend_7d are 0 for all 138 subnets.
-- staking_rankings.json is `[]` because the generator filters on zero price/pool.
-- Root cause: chain returns scale_info wrapper objects. The deployed code calls
-  `int(wrapper)`, throws TypeError, catches it, and skips the snapshot write.
-- Finalizer conformance logs `real_apy_all_zero` and `apy_too_low_overall` but
-  only as warnings. No notification was configured.
-- Briefing is healthy: 138 processed, 0 failed, 0 new.
-
-**Cost health (verified via Cost Explorer and Free Tier API)**:
-- Account plan: PAID, $0 credits. Always-free limits still apply.
-- Current month forecast: $0.398. July-Nov baseline: $0.29-$0.35/month.
-- Lambda Free Tier forecast: 74,311 / 400,000 GB-s (18.6%), 9,954 / 1M requests.
-- June total was $56.99, but only $0.67 was Lambda. CloudFront was $47.98 and
-  S3 was $5.84. The account also has an unrelated AiDevDayStack.
-- Budget exists but has no subscribers (fixed: budget `tao-pipeline-monthly-limit-v2`
-  deployed with 50% actual and 100% forecast email notifications). The account's
-  single allowed anomaly monitor already exists, so CDK cannot create another (the
-  first deploy attempt on 2026-12-15 failed on this and rolled back). Its alert
-  threshold was lowered from "$100 AND 40%" to "$1" on 2026-12-15 with
-  `scripts/tighten_anomaly_alerts.sh --apply`, outside CDK.
-- AiDevDayStack teardown completed and verified 2026-12-13: stack, both buckets,
-  Lambda/API Gateway log groups, and CloudFront distribution EJI20IEK1QHKZ are
-  gone. The account now contains only the TAO pipeline and shared CDK resources.
-
-**Remediation (deployed 2026-12-15, not yet committed to git)**:
-- `src/chain_values.py`: ScaleType-safe `to_int()` used by collector and market
-  observer, with integration tests.
-- `src/execution_budget.py` + StateManager atomic counter: daily invocation
-  caps, fail closed. Combined with timeouts, worst-case pipeline usage is
-  351,900 GB-s/month (88% of free tier).
-- Scheduler targets and Lambda async configs use zero retries.
-- Discovery uses `collection_attempt_at` to prevent hourly retry storms.
-- Collector concurrency 2 → 10, timeouts reduced (collector 30s, processor 15s (cap 400/day),
-  finalizer 120s, researcher 30s), schedule jitter ±10 min.
-- S3 lifecycle: raw expires 90d, derived metrics 180d. DynamoDB TTL enabled.
-- All 10 alarms route to SNS email; Market Observer alarm uses observed-subnet
-  count instead of Lambda Errors.
-- Budget notifications added; cost allocation tag added.
-
-**Previous pause context**: A 3-day invocation spike (June 18-21) caused by Discovery re-scheduling race condition pushed GB-seconds to 450K/400K (13% over free tier). Root cause fixed in commit `d023f63`. Pipeline paused June 28, re-enabled after July free tier reset. See `kb/runbook-pipeline-pause-resume.md` for full root cause analysis and pause/resume SOP.
-
-### Deployment: COMPLETE ✅ (2026-05-17, re-enabled ~2026-07-01)
-
-### Architecture Decision 18: Independent Subnet Refresh (FULLY IMPLEMENTED)
-- All phases complete: self-scheduling loops, Discovery Lambda, Aggregator invocation, documentation overhaul
-- Old batch resources removed from CDK (Orchestrator, SNS, completion queue)
-- llms.txt, metadata.json, staleness alarm all deployed
-- See `kb/architecture-decision-18-independent-refresh.md` for full design
-
-### Completed:
-- ✅ All 5 development phases complete (SDK validation → core infra → metrics → handlers → site/deploy)
-- ✅ 339 tests passing locally (property, unit, integration, CDK)
-- ✅ 17 metric algorithms + price trends, all cross-validated against live chain
-- ✅ Security hardening, SNS alerting, conformance post-conditions
-- ✅ AD18 independent refresh fully implemented (old batch model removed)
-- ✅ Local cost/data remediation implemented (see Production Status)
-
-### Descoped (Phase 2+):
-- `subnet.html` and `health.html` templates (4 templates shipped, 2 deferred)
-- Docker Compose local dev environment
-- Smoke test script (E2E integration test covers this with moto)
-- JSON Schema files in config/schemas/ (outputs are validated by Pydantic models instead)
-- LLM-powered Subnet Researcher
-
-### Product review 2026-12-15 (math, process, tests)
-
-Full write-up: `math-and-test-review.html`. Verified against live chain data
-(`output/chain-check.json`): emission conversion (sum E x 7200 / tempo equals
-0.82 x 7200 alpha/day on 5 of 6 subnets), miner yield, pool alpha identity, owner
-concentration.
-
-Fixed in the working tree, NOT yet deployed (339 tests):
-- `get_stake_history` returned the OLDEST 8 days; it now returns the latest 8.
-- Attractiveness score is multiplied by `1 - max(self_mining_risk, incentive_burn)`.
-- Reward model is classified from earning miners only (`_miner_emissions`); 1-2
-  earners are WINNER_TAKES_ALL, none are UNKNOWN.
-- Finalizer publishes `ConformanceFindings`; alarm `tao-conformance-findings` replaces
-  the redundant `tao-finalizer-duration-high` (still 10 alarms).
-- Finalizer and Discovery error alarms now fire at 1 error (5 in 15 min was
-  unreachable at 2 runs/day and 1 run/hour).
-
-Implemented locally (tests pass, not deployed):
-- `real_apy_percent` is now NET alpha APR: (1 - root_proportion) x validator emission/day /
-  alpha staked on validators x 365, less the average delegate take. `alpha_apr_gross_percent`
-  and `root_proportion` are stored beside it. `MetricsEngine.compute_alpha_apr` replaces
-  `compute_real_apy`. Staking rankings use the same value (`net_apy_percent`, `gross_apr_percent`).
-- `owner_concentration` is replaced by `incentive_burn` (`compute_incentive_burn`): the
-  incentive of the neuron whose hotkey is `SubnetOwnerHotkey` (collector now stores
-  `subnet_owner_hotkey`). That neuron is excluded (`real_miners`) from ROI yield, reward
-  model and competitive density. Score penalty is `1 - max(self_mining_risk, incentive_burn)`.
-- Golden tests (`tests/unit/test_golden_chain.py`, fixture `tests/fixtures/chain_golden.json`)
-  pin root proportion, validator share, burn and APR to chain values and Taostats.
-- Flow signal measures alpha-stake compounding, not TAO flow; the chain's own
-  `SubnetEmaTaoFlow` is already collected and should replace it.
-- SN44: burn explains the zero yield; the extra 7.3% emission and 22 non-incentive
-  earners are still unexplained.
-- `validate_all_metrics.py` is circular (checks output against the same formulas).
-
-### Open Bugs:
-- **Production economic data is zero** (ScaleType wrapper TypeError). Fixed locally,
-  not deployed. See Production Status.
-- **Market Observer writes no history** in production. The local fix unwraps the
-  same ScaleType values and raises on zero observed subnets; verify after deploy.
-- **Researcher cadence anomaly**: 126 invocations/day vs ~20/day expected. Cost
-  impact is negligible (~59 GB-s/month), but the cause is not yet understood.
-
-### Known Limitations (not bugs):
-- Slippage model uses constant-product formula but Bittensor now uses concentrated liquidity (v3) — our estimate is a conservative upper bound
-- Emission trend shows "stable" for most subnets (correct: emissions are EMA-smoothed and rarely change >1%/day)
-- bittensor.ai's headline "staker APY" includes alpha price appreciation; ours reports pure dividend yield — intentionally different metric
-- S3/DDB/ECR baseline costs about $0.30/month. The architecture is bounded, not literally $0.
-
-### Conformance System: DEPLOYED (Phase A+B)
-- Inline post-conditions run in Finalizer on every invocation (10 checks)
-- Checks: rankings count, NaN/Inf, sort order, briefing date, source_block, score spread, self-mining, APY range (overflow + floor)
-- Logs structured findings to CloudWatch (never blocks pipeline)
-- Phase C-E (cross-day drift, automated remediation) remain as backlog
-
-
-
-### Session 2026-07-03 Findings (context for next agent):
-
-#### Accomplishments:
-- **P0 backlog cleanup verified**: Dead code (orchestrator/, collector/) already removed. pyproject.toml already pinned. Repo artifacts already cleaned. Only real fix: removed sys.path.insert from test_price_trend.py.
-- **Owner-concentration signal implemented**: New metric `compute_owner_concentration()` detects when subnet owner's coldkey is an earning miner. Linear risk = emission share captured. Fully wired: Processor reads raw/chain-data → computes → stores in derived metrics. Finalizer reads → adds to rankings.json as `owner_concentration` field [0.0, 1.0].
-- **13 new property tests**: 4 Hypothesis (200 examples each) + 9 deterministic edge cases. Total test count: 279.
-
-#### Key Design Decisions:
-1. **Linear risk model** (risk = owner_emission_share): No thresholds to calibrate. Monotone and interpretable. Owner capturing 60% gets risk 0.6, not a binary flag.
-2. **Complementary to self_mining_risk**: self_mining_risk detects validator-miner coldkey overlap. owner_concentration detects owner-as-miner regardless of validator independence. Both can be zero or both can flag simultaneously.
-3. **Reads already-collected data**: chain-data snapshot (SubnetOwner query) was being collected but not consumed by Processor. No new chain queries needed.
-
-#### Limitation:
-- Cannot detect owners using a DIFFERENT coldkey for mining (requires off-chain wallet graph analysis, future Stage 3+ work).
-
-### Session 2026-06-07 Findings (context for next agent):
-
-#### Major Accomplishments:
-- **APY formula finalized** — switched to simple APR (`daily_rate × 365 × 100`). No compound, no threshold, no overflow possible. Validated against all 129 live subnets: max 2787%, median 93%.
-- **Self-mining risk fixed** — tightened thresholds (diversity <10%, coldkey overlap ≥50% of validators). 98/129 false positives → 11/129 correctly flagged.
-- **Market Observer deployed and cleaned** — captures price + pool_tao every 60 min for all 129 subnets. Stripped dead alpha_out/pool_alpha fields.
-- **Stage 2 RESEARCH complete and deployed** — SubnetResearcher Lambda live, 22 repos mapped, CDK wired, Discovery staleness check working.
-- **Full audit completed** — all docs synced with code, stale tasks updated, dead code annotated.
-
-#### Key Lessons Learned (apply to future work):
-1. **Don't use compound annualization for yield that isn't auto-compounded.** Bittensor staking doesn't reinvest automatically. Simple APR is the honest number.
-2. **POC BEFORE building** — the "observed APY from Market Observer" effort (3 commits) was wasted because SubnetAlphaOut doesn't isolate emission from staker flow. A 5-minute POC would have caught this.
-3. **Threshold-based guards are whack-a-mole.** Edge cases always fall just below the threshold. Linear formulas that can't overflow are better than guarded exponential formulas.
-4. **Build consumers before infrastructure.** The Market Observer cache has zero readers. We built write-side first, but nothing benefits from it yet.
-5. **Static repo mappings rot fast.** 38-56% of community-maintained Bittensor repo links are dead within months. Always validate URLs on use.
-
-#### Current Production State:
-- Pipeline: **RUNNING** ✅ (re-enabled ~2026-07-01 after free tier reset)
-- Data: fresh daily — 129 subnets collected, rankings regenerated twice daily
-- Rankings: live at https://dkfh19zkgqq18.cloudfront.net (continuously updated)
-- Collector: ~131 invocations/day, avg 6.2s, 2-3 failures/day (self-healing via Discovery)
-- Market Observer: 24 invocations/day (hourly price + pool_tao cache)
-- Steady-state cost: ~8% of Lambda free tier (32K GB-s/month)
-- Tests: 279 passing
-- Tech debt: fully resolved (June 17 session)
-
-#### Pending Tasks (next session):
-
-**P1 — Option B: Price Trend Integration (COMPLETE ✅):**
-- [x] Read 7-day price history from DynamoDB HISTORY#{netuid}|{timestamp}
-- [x] Compute: 7-day price change %, volatility, trend direction
-- [x] Add to rankings JSON: price_trend_7d, price_volatility_7d, trend_direction
-- [x] Feed historical prices into compute_roi_estimates() for hold_vs_swap
-
-**P0 — Deploy and verify data/cost remediation (NEXT):**
-- [x] Finish AiDevDayStack teardown and verify no resources remain
-- [ ] Confirm S3 retention: raw 90d, derived metrics 180d, or export first
-- [ ] Review local diff, run `cdk diff`, deploy TaoPipeline from your terminal
-- [ ] Verify one full collection cycle: nonzero alpha/pool/yield/APY/reg cost,
-      non-empty staking rankings, incentive_burn present, no scale_info logs
-- [ ] Re-run cost and Free Tier audit after 7 days
-- [ ] Activate the `Project` cost allocation tag in Billing if tag-filtered budgets
-      are desired
-
-**P1 — Stage 3: STRATEGIZE (AFTER REMEDIATION):**
-- [ ] Design: given user profile (hardware, capital, risk), produce allocation recommendation
-- [ ] Consume rankings + research + price trends
-- [ ] Lambda stub exists in CDK (tao-strategizer)
-
-**P3 — Backlog:**
-- [ ] Stage 2 RESEARCH: LLM enrichment S3 drop-box (Phase 3 of research design)
-- [ ] Label slippage as "upper bound" in site HTML (done in JSON/schema, not in template)
-- [ ] Update validate_all_metrics.py for new fields (earning_miners_count, delegate_take, pool_tao)
-- [ ] Adapt validation gate for daily cadence (pre-deploy spot check currently uses live vs stale data)
-
-> **Previous sessions**: See `kb/session-history.md` for 2026-06-01 and earlier findings.
-
+- Stage 3 STRATEGIZE (profile, capital, risk to allocation), after the checks above. Stub Lambda exists.
+- Stage 2 LLM enrichment drop-box; label slippage "upper bound" in the site template.
+- `kb/backlog.md` holds the older backlog; its top section is the current one.
 
 ## How to Run Tests
 
 ```bash
-# Requires Python 3.12+ (project won't install on 3.9)
-# If setting up fresh: /opt/homebrew/bin/python3.12 -m venv .venv
-
-source .venv/bin/activate
-.venv/bin/pytest tests/ -v          # All 339 tests
-.venv/bin/pytest tests/properties/  # Property tests only
-.venv/bin/pytest tests/unit/        # Unit tests only
-.venv/bin/pytest tests/integration/ # E2E integration
-.venv/bin/pytest tests/cdk/         # CDK assertions
-python scripts/validate_all_metrics.py  # Cross-provider validation gate (needs internet)
-python scripts/test_e2e_local.py    # Live chain test (needs internet)
+/opt/homebrew/bin/python3.12 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
+pytest tests/ -q                      # 356 tests
+pytest tests/unit/test_golden_chain.py -v   # the arbiter for the math
+python scripts/validate_chain_assumptions.py
+python scripts/validate_all_metrics.py
 ```
 
-**To deploy**: See `kb/runbook-validation-deploy.md` for full deploy flow, prerequisites, and troubleshooting. Quick: `./scripts/deploy.sh` (checks prereqs, runs tests, validates, deploys CDK).
-
-
-
-## Status check 2026-12-18 (Fri 16:30 UTC)
-
-Live (deployed Dec 15 code): 141 subnets in rankings.json, generated 06:00 UTC; no zero or NaN
-in price, pool, registration cost or score; data age median 21 h. SN5 and SN123 stalled about
-45 h (cause not investigated; needs `scripts/aws_log_audit.sh` from the user's terminal).
-The site still shows the old APY (SN136 2,657%) and `owner_concentration`.
-
-Independent validation (read-only, public chain):
-- `scripts/validate_all_metrics.py` against live output: APY fails on 5/5 (expected, old formula
-  deployed); price drift 0.2% to 7.6% is data age, not a defect; SN44 density fails (see below).
-- `scripts/validate_chain_assumptions.py` (new, 15 subnets): 15/15 pass root proportion, burn,
-  APR re-derivation and validator share 0.50. Output in `output/chain-assumptions.json`.
-- Findings: (1) one epoch of emission is 0.72x to 1.11x of nominal, so yield and APR carry
-  10% to 25% noise per snapshot; average stored daily emission over 7 days (open).
-  (2) Competitive density counts non-validators with emission, so SN44 (13), SN51 (29) and
-  SN75 (74) neurons with incentive 0 and dividends 0 inflate it; recommend requiring
-  incentive > 0 (decision pending; probably the same neurons as SN44's unexplained 7.3% emission).
-  (3) The deploy gate's 2% price tolerance ignores data age.
-
-Pages updated: `status-2026-12-18.html` (new), banners on `apy-explained.html` and
-`math-and-test-review.html`. 353 tests pass. Nothing committed since `8e8f6cf`; nothing deployed.
-Next: user approves commit, deploy (`deploy.sh --skip-validation`, `verify_deploy.sh`), density decision.
-
-## Deployed 2026-12-18 17:30 UTC
-Commits through `a1e7419` are deployed (`deploy.sh --skip-validation`, stack UPDATE_COMPLETE; 356 tests pass).
-`verify_deploy.sh` on SN1 and SN95: all checks pass (SN1 net APR 58.1%, burn 54.2%; SN95 burn 100%,
-miner yield 0 is correct). Only SN1 and SN95 were reprocessed at that point; the other subnets pick up
-`incentive_burn` and the new APR on their own schedules (about a day). The 06:00 UTC Finalizer run
-on 2026-12-19 is the first clean rankings. The `output/` folder (live data copies, validation logs)
-is gitignored; regenerate with `scripts/validate_all_metrics.py` and `scripts/validate_chain_assumptions.py`.
-
-Open for review: 7-day emission averaging (single-epoch noise 10% to 25%), chain flow signal
-(`SubnetEmaTaoFlow`), validation gate price tolerance vs data age, SN5/SN123 stalled since about
-2026-12-16 (needs `aws_log_audit.sh`), what the zero-incentive earners on SN44/SN51/SN75 are.
+Deploy flow and troubleshooting: `kb/runbook-validation-deploy.md` and `OPERATIONS.md`.

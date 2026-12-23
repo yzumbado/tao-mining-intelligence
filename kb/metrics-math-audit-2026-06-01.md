@@ -1,5 +1,7 @@
 # Metrics Math Audit — POC Findings & Fix Plan
 
+> **SUPERSEDED in part (2026-12-18).** This audit advised removing `root_proportion` from the APY and using `emission / alpha_stake x (1 - take)`. A Taostats comparison on 2026-12-18 (SN1, SN95) showed root proportion must be applied: delegators receive `(1 - root_proportion)` of validator dividends. The deployed formula is in `kb/architecture-decisions.md` Decision 20 and `.kiro/steering/handoff.md`. `compute_real_apy` no longer exists (now `compute_alpha_apr`).
+
 **Date**: 2026-06-01
 **Triggered by**: Deep dive code review found 3 CRITICAL, 5 HIGH, 7 MEDIUM issues
 

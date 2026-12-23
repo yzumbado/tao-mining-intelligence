@@ -1,5 +1,7 @@
 # Stage 3: STRATEGIZE — Requirements & Design
 
+> **Note (2026-12-18):** `real_apy_percent` is now the NET alpha APR (after root share and validator take). Typical values are 25% to 65%, not the old 30% to 300% range, and burned subnets have `incentive_burn` near 1. Any threshold in this spec written against the old scale must be recalibrated (`scripts/strategy.py` still has a 50% floor).
+
 ## Introduction
 
 The Strategizer is a decision engine that takes user-defined resources (hardware, capital, risk tolerance) and pipeline intelligence (rankings, research profiles, market data) and outputs a personalized, actionable allocation plan: which subnets to enter, in what role (mine or validate), with how much capital.

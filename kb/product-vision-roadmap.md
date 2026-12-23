@@ -59,7 +59,7 @@ to maximize net TAO yield with minimal human intervention.
 
 ### Stage 1: COLLECT ✅ Complete
 
-**Status**: Deployed, autonomous, 129 subnets self-scheduling (currently paused — resume July 1)
+**Status**: Deployed, autonomous, about 141 subnets self-scheduling (re-enabled July 2026; remediated and redeployed 2026-12-18; see `.kiro/steering/handoff.md`)
 
 **What it produces**:
 - Per-subnet metrics: ROI, yield, competition, churn, risk, taoflow health, price trends

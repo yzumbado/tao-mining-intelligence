@@ -7,7 +7,8 @@ A serverless pipeline that autonomously collects Bittensor subnet data, computes
 **Primary goal**: TAO accumulation through mining or validating — not USD.
 
 **Key properties**:
-- 129 subnets collected and processed autonomously
+- About 141 subnets collected and processed autonomously (129 at original design time)
+- **Superseded details (2026-12-18)**: the Finalizer is scheduled twice a day, not invoked by the Processor; `real_apy_percent` is the net alpha APR; `owner_concentration` was replaced by `incentive_burn`; every Lambda has a daily invocation cap. Current truth: `.kiro/steering/handoff.md`.
 - Each subnet refreshes once per day (fixed 24h cadence)
 - Self-healing: dead loops recover within 1 hour via Discovery Lambda
 - Rankings recomputed twice daily (06:00 + 18:00 UTC)

@@ -1,7 +1,7 @@
 # Epic: Cross-Provider Metrics Validation
 
 **Created**: 2026-06-03
-**Status**: In Progress
+**Status**: Superseded by the 2026-12-18 golden tests and chain validation scripts (see `kb/architecture-decisions.md` Decision 22). Tasks below are historical.
 **Priority**: P1
 **Goal**: Every metric in our pipeline output is validated against at least one external source (bittensor.ai, taostats, or live chain query). No metric ships without a cross-validation gate.
 

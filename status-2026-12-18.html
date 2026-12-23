@@ -57,19 +57,19 @@
 <body>
 <header><div class="wrap">
   <div class="eyebrow">Status and independent validation · 2026-12-18 16:30 UTC</div>
-  <h1>The live pipeline is healthy. The fixes are verified but not deployed.</h1>
-  <p class="sub">Three days after the remediation deploy, the pipeline still collects real data for all 141 subnets within the free-tier limits. The math fixes from the review are written and tested locally. I checked their assumptions against the live chain on 15 subnets; all pass. Two things in the data still need a decision.</p>
+  <h1>The fixes are deployed and verified. The first clean rankings land at 06:00 UTC on Dec 19.</h1>
+  <p class="sub">The pipeline collects real data for all 141 subnets within the free-tier limits. The math fixes from the review were checked against the live chain on 15 subnets (all pass), committed, and deployed on Dec 18 at 17:30 UTC. SN1 and SN95 were verified end to end. Sections 1 to 3 describe the state BEFORE that deploy, as measured at 16:30 UTC; section 4 and 6 are current.</p>
 </div></header>
 
 <main class="wrap">
 <section>
-  <h2>1. Live data right now (deployed code, Dec 15 build)</h2>
+  <h2>1. Live data at 16:30 UTC, before the deploy (Dec 15 build)</h2>
   <div class="grid g3">
     <div class="card"><div class="muted small">Subnets in rankings.json</div><div class="num green" style="font-size:28px">141</div><p class="small muted">Finalizer output generated 2026-12-18 06:00 UTC.</p></div>
     <div class="card"><div class="muted small">Data age (median / max)</div><div class="num amber" style="font-size:28px">20.9 h / 44.9 h</div><p class="small muted">Two subnets older than 30 h: SN5 and SN123 (both 45 h). SN133 is at 29 h.</p></div>
     <div class="card"><div class="muted small">Zero or NaN in key fields</div><div class="num green" style="font-size:28px">0 NaN</div><p class="small muted">Price, pool, registration cost and score are never zero. 20 subnets have zero miner yield, 5 zero APY (expected for burned or dead subnets).</p></div>
   </div>
-  <div class="callout g"><strong>Before the fix:</strong> every economic field was zero for all subnets. <strong>Now:</strong> prices, pools, yields and scores are populated and fresh within a day for 138 of 141 subnets. The live site still shows the old math: <code>owner_concentration</code>, not <code>incentive_burn</code>, and the pool-based APY.</div>
+  <div class="callout g"><strong>Before the fix:</strong> every economic field was zero for all subnets. <strong>Now:</strong> prices, pools, yields and scores are populated and fresh within a day for 138 of 141 subnets. At that time the site showed the old math: <code>owner_concentration</code> instead of <code>incentive_burn</code>, and the pool-based APY. Subnets switch over as each is reprocessed (about a day).</div>
   <div class="callout a"><strong>Open:</strong> SN5 and SN123 stopped updating about 45 hours ago while the rest ran. I have not looked at why. It needs a CloudWatch look at their collector and processor logs (I cannot read AWS from here; you can run <code>scripts/aws_log_audit.sh</code>).</div>
 </section>
 
@@ -127,25 +127,42 @@
   <h2>4. What is ready, and what it changes</h2>
   <div class="table-wrap"><table>
     <tr><th>Item</th><th>State</th></tr>
-    <tr><td>Stake-history latest-days fix, miners-only reward model, conformance alarm, alarm thresholds</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
-    <tr><td>Alpha APR (net, with gross and root share) and the staking rankings on it</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
-    <tr><td>Incentive burn replaces owner concentration; burn neuron excluded from yield, reward model and density</td><td><span class="badge b-green">Done, not deployed</span></td></tr>
+    <tr><td>Stake-history latest-days fix, miners-only reward model, conformance alarm, alarm thresholds</td><td><span class="badge b-green">Deployed 2026-12-18</span></td></tr>
+    <tr><td>Alpha APR (net, with gross and root share) and the staking rankings on it</td><td><span class="badge b-green">Deployed 2026-12-18</span></td></tr>
+    <tr><td>Incentive burn replaces owner concentration; burn neuron excluded from yield, reward model and density</td><td><span class="badge b-green">Deployed 2026-12-18</span></td></tr>
     <tr><td>Golden tests from recorded chain and Taostats values; property tests; 353 tests pass</td><td><span class="badge b-green">Done</span></td></tr>
     <tr><td>Independent chain checks (two scripts)</td><td><span class="badge b-green">Done</span></td></tr>
+    <tr><td>Density counts only incentive-earning miners</td><td><span class="badge b-green">Deployed 2026-12-18</span></td></tr>
+    <tr><td>Post-deploy check on SN1 and SN95</td><td><span class="badge b-green">Pass</span> SN1 net APR 58.1%, burn 54.2%. SN95 burn 100%, miner yield 0 (correct).</td></tr>
     <tr><td>Chain flow signal (<code>SubnetEmaTaoFlow</code>) replacing the alpha-stake derivation</td><td><span class="badge b-amber">Open</span></td></tr>
-    <tr><td>Density definition, 7-day emission average, SN5/SN123 stall, validation gate price age</td><td><span class="badge b-amber">Open</span></td></tr>
+    <tr><td>7-day emission average, SN5/SN123 stall, validation gate price age, <code>taoflow_health</code> stub</td><td><span class="badge b-amber">Open</span></td></tr>
   </table></div>
   <div class="callout a"><strong>Expected effect of deploying:</strong> SN9 drops from first (its APY goes from 49.5% to 27.2%), SN95 and the other burn subnets fall out of the top, and SN1 and SN56 rise on corrected APR. Rankings change visibly, which is the point.</div>
 </section>
 
 <section>
-  <h2>5. Next steps for you</h2>
+  <h2>5. Code review findings (2026-12-18)</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Finding</th><th>Impact</th><th>State</th></tr>
+    <tr><td><b>Finalizer cap is 2 a day and two schedules use both.</b> A manual run spends a slot and makes the next scheduled run return <code>budget_exhausted</code>.</td><td class="num amber">Operational trap</td><td>Open. Raise the cap to 3 or reset the DynamoDB counter.</td></tr>
+    <tr><td><b>The staleness alarm needs 10 stale subnets.</b> SN5 and SN123 (45 h stale) never alarm. A failed attempt also blocks retries for 26 h.</td><td class="num amber">Silent stalls</td><td>Open, cause of the two stalls not diagnosed.</td></tr>
+    <tr><td><b><code>taoflow_health</code> is a stub.</b> The Processor passes empty histories, so every subnet reads HEALTHY.</td><td class="num amber">Metric with no information</td><td>Open.</td></tr>
+    <tr><td>Flow signal measures alpha-stake compounding, not TAO flow. The chain's <code>SubnetEmaTaoFlow</code> is already collected.</td><td class="num amber">Weakens the score</td><td>Open.</td></tr>
+    <tr><td>One epoch of emission is 0.72x to 1.11x of nominal. Yield and APR carry 10% to 25% noise per snapshot.</td><td class="num amber">Precision</td><td>Open (7-day average).</td></tr>
+    <tr><td><code>scripts/strategy.py</code> has a 50% APY floor from the old formula.</td><td class="num amber">Excludes most subnets</td><td>Open, before Stage 3.</td></tr>
+    <tr><td>Static checks: pyflakes finds only unused imports and a few unused locals. bandit finds one false positive (fixed https URL). No undefined names, no high-severity issues.</td><td class="num green">Clean</td><td>Hygiene backlog.</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>6. What to do next</h2>
   <div class="card"><ol class="t" style="padding-left:20px">
-    <li>Approve a commit of the local work (about 20 files). I will group it into logical commits and stop before pushing.</li>
-    <li>Approve the deploy: <code>AWS_PROFILE=tao bash scripts/deploy.sh --skip-validation</code>, then <code>bash scripts/verify_deploy.sh</code>. After the next Finalizer run, <code>validate_all_metrics.py</code> should pass the APY rows.</li>
-    <li>Decide the density definition (finding 2).</li>
-    <li>Optionally run <code>scripts/aws_log_audit.sh</code> so I can see why SN5 and SN123 stalled.</li>
+    <li><b>After 06:00 UTC on Dec 19</b>: check <code>rankings.json</code> has <code>incentive_burn</code> on all 141 rows, then run <code>python scripts/validate_all_metrics.py</code>. The APY rows should pass.</li>
+    <li>Run <code>AWS_PROFILE=tao bash scripts/aws_log_audit.sh</code> to diagnose SN5 and SN123.</li>
+    <li>Decide: Finalizer cap 3, real <code>taoflow_health</code> inputs, 7-day emission average, chain flow signal.</li>
+    <li>Do not invoke the Finalizer by hand before the 18:00 run.</li>
   </ol></div>
+  <p class="small muted">Everything above is written down for the next agent in <code>.kiro/steering/handoff.md</code> and <code>AGENTS.md</code>.</p>
 </section>
 
 <div class="footer">Evidence: output/live-rankings.json, live-metadata.json and live-staking_rankings.json fetched 2026-12-18 16:28 UTC from the CloudFront site; output/validate-live.txt; output/chain-assumptions.json (Finney RPC, block about 9.75M, tao_root 5.69M, tao_weight 0.18). Taostats comparisons are those recorded on Dec 15 in tests/fixtures/chain_golden.json.</div>

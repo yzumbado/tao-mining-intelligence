@@ -63,11 +63,23 @@ AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never
 
 ### Subsequent deployments (code changes)
 
+Use the deploy script. It checks prerequisites, runs the tests, optionally the validation gate, runs
+`cdk deploy`, and fails loudly unless the stack ends `UPDATE_COMPLETE`:
+
 ```bash
-pytest tests/ -q                    # Tests pass
-docker build -t test-imports lambda/ # Docker builds
-AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never
+AWS_PROFILE=tao bash scripts/deploy.sh --skip-validation 2>&1 | tee output/deploy.txt
+AWS_PROFILE=tao bash scripts/verify_deploy.sh          # SN1 and SN95 by default, or pass netuids
 ```
+
+`--skip-validation` is the normal choice right after a formula change, because the gate compares fresh chain
+values with the OLD deployed output. The gate's price tolerance (2%) also ignores data age (known defect).
+`verify_deploy.sh` invokes the collector for the chosen subnets (spends collector budget), waits for the Processor,
+and checks the derived values (price, pool, registration cost, yield, APR, `incentive_burn`). Zero miner yield is
+accepted when `burn_share` is 0.99 or more. It writes `output/verify-deploy.md`.
+
+The agent sandbox cannot run these (no access to `~/.aws`); the user runs them and pastes the output.
+
+Manual path: `pytest tests/ -q`, `docker build -t test-imports lambda/`, `AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never`.
 
 ### Teardown (removes everything except DynamoDB and data bucket)
 
@@ -83,12 +95,12 @@ After `cdk deploy` succeeds, verify these signals:
 ### ✅ All resources exist
 
 ```bash
-# Lambdas (4 functions, all Image type)
+# Lambdas (7 functions, all Image type)
 aws lambda list-functions --profile tao --region us-east-1 \
   --query "Functions[?starts_with(FunctionName, 'tao-')].{Name:FunctionName,Timeout:Timeout}" \
   --output table
 
-# Expected:
+# Expected (7 functions):
 # tao-discovery          (60s timeout)
 # tao-subnet-collector   (30s timeout, 1024MB)
 # tao-processor          (15s timeout)
@@ -251,17 +263,50 @@ aws logs filter-log-events --profile tao --region us-east-1 \
 
 ## Daily Operations
 
-The pipeline is **fully autonomous**. No manual intervention needed.
+The pipeline runs by itself. Check it with the commands above or `scripts/aws_status_report.sh`.
 
-- **Discovery Lambda** runs hourly, detects new subnets and re-seeds stale loops
-- **Self-scheduling loops** keep each subnet refreshing at its tempo cadence (20-240 min)
-- **Finalizer** recomputes rankings after each subnet update (~780 times/day)
-- **Staleness alarm** fires if any subnet exceeds `max_staleness_hours` (default: 4h)
+- **Discovery Lambda** runs hourly (cap 24 a day), detects new subnets and re-seeds stale loops
+- **Self-scheduling loops** collect each subnet once every 24 hours (+/-10 min jitter)
+- **Finalizer** builds rankings and the site at 06:00 and 18:00 UTC (cap 2 a day)
+- **Staleness**: a subnet is stale when the newest of `collected_at`, `processed_at`, `collection_attempt_at` is
+  older than `max_staleness_hours` (default 26, overridable in DynamoDB `CONFIG|REFRESH_POLICY`). The alarm
+  `tao-subnets-stale` fires only when 10 or more subnets are stale for 2 hours, so one or two stuck subnets are
+  silent. Check `metadata.json` for old `processed_at` values.
 
 **When to intervene**:
-1. **Staleness alarm fires** → Check if Discovery is running, check DLQ, check Lambda errors
+1. **Alarm email** (10 alarms route to SNS) → read the alarm name, check the matching Lambda log group
 2. **DLQ has messages** → Inspect messages, fix root cause, redrive
-3. **Site not updating** → Check Finalizer logs, verify profiles exist in DynamoDB
+3. **Site not updating** → Check Finalizer logs, verify derived metrics exist in S3
+4. **A subnet's `processed_at` is more than 30 hours old** → see "Subnet stalled" below
+
+### Daily invocation budgets (manual invocations spend them)
+
+Every Lambda calls `acquire_invocation_budget` first. Caps per UTC day: collector 200, processor 400,
+discovery 24, market observer 24, finalizer 2, researcher 200, strategizer 2. A call over the cap returns
+`{"status": "budget_exhausted"}` and does no work. Consequences:
+
+- The Finalizer has exactly the two scheduled runs. **A manual Finalizer invocation makes the next scheduled run
+  fail with `budget_exhausted`.** To free a slot, delete the DynamoDB item `PK=BUDGET#<YYYY-MM-DD>, SK=finalizer`
+  (or lower its `invocations`), or wait for the next UTC day. Raising the cap needs a code change and deploy.
+- `verify_deploy.sh` and manual collector runs spend from the 200 a day, with about 59 spare over 141 subnets.
+- Counters expire after 48 hours (DynamoDB TTL).
+
+### Subnet stalled (`processed_at` older than about 30 h)
+
+1. Look at the profile timestamps and the schedule: `aws scheduler get-schedule --name tao-subnet-<N>`.
+2. A failed collection sets `collection_attempt_at`, and Discovery then waits the full 26 hours before
+   re-seeding. Look for the failure in the collector logs: `aws logs filter-log-events --log-group-name
+   TaoPipeline-SubnetCollectorLogsB887CE49-ik3z09VrOeW7 --filter-pattern "netuid=<N>"`.
+3. `scripts/aws_log_audit.sh` summarises failures. As of 2026-12-18 SN5 and SN123 were about 45 h stale
+   and their cause was not yet diagnosed.
+
+### Checking correctness (no AWS needed)
+
+```bash
+python scripts/validate_chain_assumptions.py          # new math against the live chain, 15 subnets
+python scripts/validate_all_metrics.py                # live output against values re-derived from raw chain storage
+curl -s https://dkfh19zkgqq18.cloudfront.net/data/rankings.json | python -m json.tool | head
+```
 
 ## Troubleshooting
 
@@ -314,7 +359,7 @@ aws sqs start-message-move-task --profile tao --region us-east-1 \
 - Discovery (60s): Chain query slow — check circuit breaker logs
 - SubnetCollector (30s): Single subnet metagraph fetch — measured average ~14s
 - Processor (15s): Measured average ~0.5s per subnet — check S3 read errors
-- Finalizer (120s): Site generation — measured average ~12s
+- Finalizer (120s): Site generation, measured average ~12s (re-measure after the 2026-12-18 deploy)
 - Researcher (30s): GitHub fetches and parsing
 - Market Observer (120s): All-subnet chain query, measured average ~81s
 
@@ -327,7 +372,7 @@ aws sqs start-message-move-task --profile tao --region us-east-1 \
 
 ## Cost
 
-Measured in the 2026-12-13 audit (account 651484323929):
+Measured in the 2026-12-13 audit (account 651484323929); not re-measured since the 2026-12-18 deploy. Re-run `scripts/aws_cost_audit.sh` about 7 days after a deploy:
 
 - Lambda: ~77K GB-s/month in the last 30 days (free: 400K/month)
 - Lambda: ~10K requests/month (free: 1M/month)
@@ -339,10 +384,10 @@ Measured in the 2026-12-13 audit (account 651484323929):
 
 Current account baseline is about $0.30-$0.40/month, not $0. The $1 budget
 notifies at 50% actual and 100% forecast. The execution-budget design bounds
-pipeline Lambda usage to 351,900 GB-s/month even under timeout storms.
+pipeline Lambda usage to 351,900 GB-s per 30-day month (363,630 for 31 days) even under timeout storms; a CDK test recomputes that ceiling from the template.
 
 Do not assume the whole account is free: Free Tier usage is account-wide.
-AiDevDayStack was a separate project in the same account and is being removed.
+AiDevDayStack was a separate project in the same account; it was deleted and verified gone on 2026-12-13.
 AWS Free Tier terms also prohibit using free-tier offers to mine cryptocurrency;
 this pipeline is intelligence gathering, not mining compute.
 
@@ -385,6 +430,8 @@ aws dynamodb put-item --profile tao --region us-east-1 \
 
 ## Deployment Lessons Learned
 
+0. **Stack changes can fail on account limits.** A first deploy on 2026-12-15 rolled back because AWS allows one dimensional Cost Anomaly monitor per account and one already existed. It is not in CDK; its threshold is set by `scripts/tighten_anomaly_alerts.sh --apply`.
+
 1. **Always run Docker import smoke test before deploying** — `pytest` passing doesn't guarantee Lambda can find handlers
 2. **`cdk.json` is required** — without it, `cdk deploy` fails with `--app is required`
 3. **Colima must be running** for CDK to build Docker images — `colima start`
@@ -396,3 +443,7 @@ aws dynamodb put-item --profile tao --region us-east-1 \
 9. **lambda_patch.py must load before bittensor** — patches multiprocessing.Queue (needs /dev/shm which Lambda lacks); loaded via `src/__init__.py` when `PIPELINE_ENV=aws`
 10. **Validation must be relaxed for real-world data** — 27/129 subnets have non-standard incentive distributions; hard rejection blocks the entire pipeline
 11. **Self-scheduling is self-healing** — if a loop dies, Discovery re-seeds it within 1 hour; no manual intervention needed
+12. **Use `scripts/deploy.sh`**, which uses `pipefail` and checks for `UPDATE_COMPLETE`, instead of piping `cdk deploy` through `tee` (a failed deploy used to look successful).
+13. **Property tests do not prove correct values.** Two silent failures (zero economic data, wrong APY) passed all tests. Use the golden tests and the two chain validation scripts after formula changes.
+14. **Never `int()` a chain storage value.** Use `src.chain_values.to_int`.
+15. **Fixed-name resources collide on replacement** (budget renamed to `tao-pipeline-monthly-limit-v2`).

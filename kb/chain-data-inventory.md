@@ -42,6 +42,8 @@
 | `SubnetVolume` | Per-subnet | [netuid] | U64 (raw) | Pool trading volume. Real liquidity signal vs our alpha_price proxy. |
 | `RegistrationsThisInterval` | Per-subnet | [netuid] | int (0-N) | Direct registration pressure. Better than 24h churn estimate. |
 | `SubnetOwner` | Per-subnet | [netuid] | SS58 coldkey | Owner identity. Cross-ref with miner/validator coldkeys → self-mining detection. |
+| `SubnetOwnerHotkey` | Per-subnet | [netuid] | SS58 hotkey | **Collected since 2026-12-18.** The neuron with this hotkey holds the burned share of miner incentive (Taostats "Incentive Burn"). Stored as `subnet_owner_hotkey` in `raw/chain-data`; used by `compute_incentive_burn` and `real_miners`. |
+| `TaoWeight`, `SubnetTAO(0)`, `SubnetAlphaIn`, `SubnetAlphaOut` | Global / per-subnet | [] / [0] / [netuid] | u64 / RAO | Inputs to `root_proportion` (collector, `raw/alpha-prices`). `TaoWeight / 2^64-1` is 0.18. |
 | `SubnetMovingPrice` | Per-subnet | [netuid] | I128 (fixed-point) | EMA-smoothed alpha price. Less noisy for trend analysis. |
 | `SubnetTaoInEmission` | Per-subnet | [netuid] | U64 | TAO emission allocated to this subnet per block. |
 | `SubnetAlphaOutEmission` | Per-subnet | [netuid] | U64 | Alpha emission going to participants per block. |

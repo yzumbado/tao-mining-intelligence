@@ -559,3 +559,60 @@ EventBridge (hourly) → Orchestrator → Collection Queue (SQS)
 **Decision**: Replace batch cycle with self-scheduling independent subnet loops using EventBridge Scheduler one-time schedules. Each subnet refreshes on a fixed 24h cadence, capped at configurable max staleness (default 26 hours). Rankings recomputed twice daily (06:00 + 18:00 UTC).
 
 **Key changes**: Remove Orchestrator from hot path, remove cycle gate in Finalizer, add Discovery Lambda as hourly safety net, add `llms.txt` for agent consumption.
+
+
+## Decision 19: Cost bounded in code, not by monitoring
+
+> **Status**: Implemented and deployed 2026-12-18
+
+**Context**: A June 2026 spike ($57, mostly CloudFront invalidations) and a Lambda overrun showed that alarms and manual care
+do not hold a free-tier limit.
+
+**Decision**: Every Lambda calls `acquire_invocation_budget` (DynamoDB atomic counter `BUDGET#<date>` per component, fails
+closed, TTL 48 h). Caps are code constants (collector 200, processor 400, discovery 24, market observer 24, finalizer 2,
+researcher 200, strategizer 2). All retries are zero. Timeouts are tight (processor 15 s). A CDK test recomputes the worst
+case from the synthesized template (351,900 GB-s for 30 days, 363,630 for 31) and fails above 400,000.
+
+**Rejected**: reserved concurrency alone (limits parallelism, not daily work); Glacier and provisioned DynamoDB (fees and throttle
+risk outweigh cents).
+
+**Consequence**: manual invocations spend the caps (the Finalizer has two scheduled runs and a cap of 2).
+
+## Decision 20: Delegator APR uses root proportion and alpha staked on validators
+
+> **Status**: Implemented and deployed 2026-12-18
+
+`gross = (1 - root_proportion) x validator_emission_per_day / alpha_staked_on_validators x 365`, `net = gross x (1 - average take)`.
+Root proportion is `tao_root x tao_weight / (tao_root x tao_weight + alpha_in + alpha_out)`; it matches Taostats exactly.
+Stored as `real_apy_percent` (net), `alpha_apr_gross_percent`, `root_proportion`; the staking rankings use the same number.
+
+**Rejected** (all measured against SN1 and the Taostats page): pool-alpha denominator (old; -61% to +58% error), validator stake
+weight `S` denominator (root TAO counted at full weight, 44.9% vs 67.1%), staking-rankings basis without root share (15% to 24% too
+high), realized return from stake growth (includes deposits), third-party feeds (gated).
+**Supersedes** the 2026-06-01 advice to drop root proportion (`kb/metrics-math-audit-2026-06-01.md`).
+
+## Decision 21: Incentive burn is the owner-hotkey neuron's incentive
+
+> **Status**: Implemented and deployed 2026-12-18
+
+The neuron whose hotkey equals `SubnetOwnerHotkey` holds the incentive the chain burns (Taostats "Incentive Burn": SN1 52%, SN95 100%).
+It is excluded from miner statistics (yield, reward model, density), and the score is multiplied by
+`1 - max(self_mining_risk, incentive_burn)`. Replaces `owner_concentration` (owner coldkey share), which overstated when the owner also
+mined and misdescribed the mechanism.
+
+## Decision 22: Golden tests and independent chain validation arbitrate correctness
+
+> **Status**: Implemented 2026-12-18
+
+Property tests only prove structure; two silent failures passed them. Formulas are pinned by `tests/unit/test_golden_chain.py`
+(recorded chain and Taostats values in `tests/fixtures/chain_golden.json`). Two scripts re-derive values from raw chain storage:
+`scripts/validate_chain_assumptions.py` (new math, 15 subnets) and `scripts/validate_all_metrics.py` (live output; no longer calls
+`MetricsEngine`). Any formula change must pass them.
+
+## Decision 23: Competitive density counts only incentive-earning miners
+
+> **Status**: Implemented and deployed 2026-12-18
+
+Earning miner = incentive > 0, dividends == 0, emission > 0 (the same set as the ROI yield), burn neuron excluded.
+Neurons with emission but zero incentive and zero dividends (SN44 13, SN51 29, SN75 74) are not counted; their nature is open
+(backlog P2).

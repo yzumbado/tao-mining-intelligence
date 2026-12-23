@@ -70,7 +70,10 @@ If everything is healthy, expect ~2 min total for validation steps.
 
 **Step 2 fails on specific metric (e.g., "SN44 real_apy_percent: 45% > 40%"):**
 - Formula may have diverged from expected
-- Check if you changed `MetricsEngine.compute_real_apy` recently
+- Check if you changed `MetricsEngine.compute_alpha_apr` (replaced `compute_real_apy` on 2026-12-18) or `chain_values.root_proportion` recently.
+- Right after a formula change this failure is expected: the gate compares re-derived chain values with the OLD deployed output. Deploy with `--skip-validation`, then re-run the gate after the next Finalizer run (06:00 or 18:00 UTC).
+- Price failures of a few percent are usually data age (up to a day), not a defect. Known issue: the 2% tolerance ignores age.
+- `python scripts/validate_chain_assumptions.py` checks the new math independently of the live output.
 - Run `python scripts/validate_all_metrics.py` standalone to see full table
 - Compare against chain manually if needed
 

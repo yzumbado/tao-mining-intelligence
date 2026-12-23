@@ -1,6 +1,33 @@
 # TAO Mining Intelligence — Consolidated Backlog
 
-**Last updated**: 2026-05-25
+**Last updated**: 2026-12-18
+
+## CURRENT BACKLOG (2026-12-18). Everything below this section is historical (2026-05) and mostly done.
+
+Authoritative state: `.kiro/steering/handoff.md`. Items in priority order.
+
+| P | Item | Effort | Why it matters |
+|---|---|---|---|
+| P0 | Validate the first clean rankings after the 06:00 UTC 2026-12-19 Finalizer run (checklist in handoff "Next actions") | S | Confirms the deploy end to end |
+| P0 | Diagnose SN5 and SN123 (stale about 45 h on 2026-12-18); user runs `scripts/aws_log_audit.sh` | S | Silent stalls: the staleness alarm needs 10 stale subnets |
+| P1 | Finalizer cap 2 to 3 (or document the DynamoDB reset), because a manual run blocks the 18:00 run | XS | Operational trap, costs at most about 3,600 GB-s a month of ceiling |
+| P1 | Staleness alarm: also alarm on any subnet older than 48 h (or lower threshold from 10) | S | Same stall class |
+| P1 | `taoflow_health` gets real inputs (stake and emission histories exist in DynamoDB); currently a stub, always HEALTHY | M | A metric on the site carries no information |
+| P1 | Replace the flow signal with chain `SubnetEmaTaoFlow` (already collected in `raw/chain-data`) | M | Current signal is alpha-stake compounding, saturates at 500 |
+| P1 | 7-day average of daily emission for yield and APR | M | Single epoch is 0.72x to 1.11x of nominal, 10% to 25% noise |
+| P2 | Explain zero-incentive earners (SN44 13, SN51 29, SN75 74) and the SN44 extra 7.3% emission | M | Possibly unmodelled payout path |
+| P2 | Deploy gate: tolerance that accounts for data age, or compare to snapshot-time price | S | Gate fails on price moves; `--skip-validation` is the workaround |
+| P2 | Minimum alpha-stake or liquidity filter for staking rankings (SN136 shows 150% net APR on a tiny stake) | S | Avoid uninvestable top rows |
+| P2 | Recalibrate `scripts/strategy.py` (50% APY floor) and Strategizer to the corrected APR scale | S | Floor now excludes most subnets |
+| P2 | Researcher runs about 126 a day vs about 20 expected; optional 15 s timeout and cap 150 | S | Cause unknown, cost negligible |
+| P3 | ECR image cleanup (56 images); activate `Project` cost allocation tag; re-run cost audit 7 days after deploy | S | Pennies, hygiene |
+| P3 | Stage 3 STRATEGIZE (profile, capital, risk to allocation) after the above | L | Product roadmap |
+| P3 | Remove unused imports found by pyflakes (config.py, circuit_breaker.py, sanity_check.py, strategizer, validate_all_metrics.py) | XS | Hygiene; `cdk/stacks/pipeline_stack.py` has an unused `collection_queue` local |
+
+---
+
+# HISTORICAL BACKLOG (2026-05-25)
+
 **Source**: Merged from existing KB items + code review findings
 
 ---
