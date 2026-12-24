@@ -1319,6 +1319,11 @@ class MetricsEngine:
                 raw = yield×0.30 + flow×0.25 + emission×0.25 + depth×0.20
                 score = raw × (1.0 - max(self_mining_risk, incentive_burn))
             output_range: "[0.0, 1.0]"
+            known_issues: |
+                - The sigmoid is evaluated in a numerically stable form so extreme
+                  flow values saturate instead of overflowing math.exp.
+                - A 30-day EMA fitted from an 8-day stake window can be biased by
+                  a large change at the window boundary.
         """
         import math
 
@@ -1326,7 +1331,15 @@ class MetricsEngine:
         yield_score = min(max(net_tao_yield, 0.0) / 200.0, 1.0)
 
         # Flow component (0-1): sigmoid centered at 0, scaled by 500 TAO/day
-        flow_score = 1.0 / (1.0 + math.exp(-net_flow_ema / 500.0))
+        # Use the sign to keep exp's argument non-positive. The previous
+        # form overflowed for net_flow_ema < -354,891 (the 2026-12-20/21
+        # Finalizer failures). Both branches are algebraically the same sigmoid.
+        scaled_flow = net_flow_ema / 500.0
+        if scaled_flow >= 0:
+            flow_score = 1.0 / (1.0 + math.exp(-scaled_flow))
+        else:
+            exp_flow = math.exp(scaled_flow)
+            flow_score = exp_flow / (1.0 + exp_flow)
 
         # Emission share component (0-1): 2% of network = perfect
         emission_score = min(max(emission_share, 0.0) / 0.02, 1.0)

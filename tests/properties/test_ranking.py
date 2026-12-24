@@ -9,6 +9,9 @@ Properties verified:
 5. Rankings sorted descending when generated from scores
 """
 
+import math
+
+import pytest
 from hypothesis import given, settings, assume
 from hypothesis import strategies as st
 
@@ -39,6 +42,56 @@ class TestAttractivenessScoreProperties:
             pool_depth_tao=pool_depth, self_mining_risk=self_mining_risk,
             net_flow_ema=net_flow_ema)
         assert 0.0 <= score <= 1.0
+
+    @given(
+        net_flow_ema=st.floats(allow_nan=False, allow_infinity=False),
+    )
+    @settings(max_examples=300)
+    def test_extreme_finite_flow_ema_stays_finite(self, net_flow_ema):
+        '''The flow sigmoid must not overflow at the edges of the float range.'''
+        score = MetricsEngine.compute_attractiveness_score(
+            net_tao_yield=40.0, emission_share=0.01, pool_depth_tao=10000.0,
+            self_mining_risk=0.0, net_flow_ema=net_flow_ema)
+        assert math.isfinite(score)
+        assert 0.0 <= score <= 1.0
+
+    @pytest.mark.parametrize('net_flow_ema', [
+        -1_530_960.13,  # SN11 window through 2026-12-19
+        -772_067.0,     # SN117 window through 2026-12-20
+        -862_291.31,    # SN43 window through 2026-12-21
+        1e308,
+        -1e308,
+    ])
+    def test_large_flow_ema_from_scheduled_finalizer_does_not_crash(self, net_flow_ema):
+        '''Regression: math.exp(-flow/500) crashed the 2026-12-20/21 Finalizers.'''
+        score = MetricsEngine.compute_attractiveness_score(
+            net_tao_yield=4.752, emission_share=0.001, pool_depth_tao=8651.1,
+            self_mining_risk=0.0, net_flow_ema=net_flow_ema)
+        assert math.isfinite(score)
+        assert 0.0 <= score <= 1.0
+
+    def test_finalizer_ranking_builder_handles_sn43_window(self):
+        '''The 2026-12-21 Finalizer died while building rankings for SN43.'''
+        from src.finalizer.handler import _generate_rankings
+
+        metrics = {43: {"data": {
+            "roi_estimate": {
+                "net_tao_yield_per_day": 4.752, "alpha_tao_rate": 0.01,
+                "pool_tao_liquidity": 8651.1, "days_to_recoup": 1.0,
+                "thirty_day_projected_tao": 100.0,
+                "registration_cost_tao": 0.0005, "earning_miners_count": 1,
+            },
+            "emission_trend": {"current_total_emission": 1000.0,
+                               "change_percent": 0.0},
+            "self_mining_risk": {"risk_score": 0.0},
+            "incentive_burn": {"burn_share": 0.0},
+            "reward_distribution": {"model": "WINNER_TAKES_ALL",
+                                    "gini_coefficient": 0.0},
+        }}}
+        rankings = _generate_rankings(
+            metrics, flow_emas={43: -862_291.31}, price_trends={})
+        assert rankings[0]["netuid"] == 43
+        assert math.isfinite(rankings[0]["attractiveness_score"])
 
     @given(
         yield_low=st.floats(min_value=0.0, max_value=100.0,

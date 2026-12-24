@@ -2,6 +2,21 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-23: Finalizer overflow diagnosed and fixed locally
+
+- Scheduled Finalizer runs began failing at 06:00 UTC on 2026-12-20. The `tao-finalizer-errors` alarm entered
+  ALARM at 06:01 and 18:01 UTC; it returned to OK 45 minutes later because missing data is treated as
+  notBreaching. Site data stayed frozen at the 2026-12-19 18:00 UTC output.
+- CloudWatch Logs showed `OverflowError: math range error` in `compute_attractiveness_score`. The deployed
+  2026-12-18 code reads the latest 8 days of stake history; `compute_net_tao_flow` seeds its 30-day EMA at
+  full weight from the first daily difference. As the window slid, SN11 (through 12-19, EMA -1,530,960.13),
+  SN117 (through 12-20, -772,067.00) and SN43 (through 12-21, -862,291.31) produced exponents above the
+  math.exp limit of about 709.78.
+- Local fix: evaluate the sigmoid in two sign branches so the exp argument is non-positive. Added seven
+  regression tests, including a call to the real `_generate_rankings` with SN43's flow input. Suite: 363 passed.
+  `scripts/validate_chain_assumptions.py` gave 14/15; SN3 failed an unrelated data-quality assumption (0.37
+  emission ratio, 0.60 validator share, 23 zero-incentive earners). No commit or deploy yet.
+
 ### Session 2026-12-12 to 2026-12-18 (remediation, review, deploy)
 
 Full account in `.kiro/steering/handoff.md` (section "What happened, in order") and

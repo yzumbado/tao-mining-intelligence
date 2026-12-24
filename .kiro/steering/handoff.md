@@ -25,15 +25,17 @@ inclusion: always
 - **Visual explanations**: for complex information the user wants a self-contained, visually rich HTML page (see the `*.html` files in the repo root for the style).
 - **Never deploy, commit or push without the user's approval.** Approval can be given once for a named batch of work.
 
-## START HERE: current state (verified 2026-12-18 ~18:00 UTC)
+## START HERE: current state (updated 2026-12-23)
 
-**One paragraph.** The pipeline is deployed, running, and inside the AWS free tier. Production runs the code at
-`origin/main` (`a6bea6f`, deployed from `a1e7419`; the commit after it only touches docs). The 2026-12-18 deploy
-replaced the APY formula, replaced the owner-concentration signal with the incentive burn, fixed the density,
-reward-model and stake-history logic, and added hard cost caps. The math was checked against Taostats and
-against the live chain (15 subnets). Rankings on the live site are a mix of old and new values until the
-**06:00 UTC Finalizer run on 2026-12-19**, because each subnet only gets reprocessed on its own daily schedule.
-The first fully consistent rankings will be that run.
+**One paragraph.** Production runs the 2026-12-18 code from `a1e7419`; the docs commits after it are on
+`origin/main` at `0bf5a24`. The 2026-12-18 deploy replaced the APY formula, replaced the owner-concentration
+signal with the incentive burn, fixed the density, reward-model and stake-history logic, and added hard cost
+caps. The 18:00 UTC Finalizer run on 2026-12-19 produced the first fully consistent rankings (141 rows with the
+new fields). **The scheduled Finalizer has been failing since 06:00 UTC on 2026-12-20**, so the public site is
+frozen at the 2026-12-19 18:00 UTC output. Root cause: `math.exp(-net_flow_ema / 500)` in
+`compute_attractiveness_score` overflows when the latest-8-day EMA window seeds on a large one-day stake drop
+(SN11, SN117, then SN43 as the window slid). A numerically stable sigmoid fix and regression tests are in the
+local working tree; they are not committed or deployed.
 
 ### Environment and access (read this before trying anything on AWS)
 
@@ -60,21 +62,44 @@ The first fully consistent rankings will be that run.
 | Density counts only neurons with incentive > 0 | Deployed |
 | Stake-history latest-days fix, miners-only reward model, conformance alarm | Deployed |
 | `scripts/verify_deploy.sh`: SN1 and SN95 all checks pass after the deploy | Done |
-| 06:00 UTC 2026-12-19 Finalizer run | **Pending: first clean rankings. Validate it (see "Next actions")** |
+| 18:00 UTC 2026-12-19 Finalizer run | Produced the last consistent output: 141 rankings with alpha APR, root proportion and incentive burn |
+| Scheduled Finalizer since 06:00 UTC 2026-12-20 | **FAILING** with OverflowError in compute_attractiveness_score. The site is frozen at the 2026-12-19 18:00 UTC output. Local fix is not committed or deployed. |
 
 ### Test and verification state
 
-- **356 tests pass** (141 property, 180 unit, 6 integration, 29 CDK). `pytest tests/ -q`, about 40 seconds.
+- **356 tests passed on the deployed commit; 363 pass in the local working tree** (148 property, 180 unit, 6 integration, 29 CDK) after adding seven overflow regressions. `pytest tests/ -q`, about 20 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
 - `tests/unit/test_golden_chain.py` pins the math to values recorded from the chain and from Taostats
   (SN1, SN64, SN95, fixture `tests/fixtures/chain_golden.json`): emission conservation, root proportion
   (13.48%, 19.35%), validator alpha share, incentive burn (0.522, 1.0, 0), SN1 miner yield 2.30 TAO/day,
   gross APR (67.1, 35.0, 82.4), density.
-- `scripts/validate_chain_assumptions.py` (read-only, public chain, 15 subnets): 15/15 pass root proportion,
-  burn, APR re-derivation, validator share 0.50. Output `output/chain-assumptions.json`.
+- `scripts/validate_chain_assumptions.py` (read-only, public chain, 15 subnets): last run 2026-12-23 gave
+  14/15. SN3 failed with emission total ratio 0.37, validator share 0.60 (expected 0.50), and 23 zero-incentive
+  earners. The script does not call the changed attractiveness-score function; this is the open
+  zero-incentive-earner/data-quality issue. Output `output/chain-assumptions.json`.
 - `scripts/validate_all_metrics.py` compares LIVE output with values re-derived from raw chain storage (no call
   into `MetricsEngine`). Before the deploy it failed on APY (expected) and on price drift of 0.2% to 7.6%
-  (data age, not a defect). Re-run it after the 06:00 UTC 2026-12-19 Finalizer run.
+  (data age, not a defect). Re-run it after the Finalizer overflow fix is deployed and a fresh run succeeds.
 - `scripts/verify_deploy.sh`: runs the collector for chosen subnets, waits for the Processor, checks derived values.
+
+### Active incident: Finalizer OverflowError (diagnosed 2026-12-23)
+
+- `tao-finalizer-errors` entered ALARM after each failed scheduled run: 2026-12-20 06:01 and 18:01 UTC, and
+  2026-12-21 06:01 and 18:01 UTC. It returns to OK about 45 minutes later because the period is 900 s and
+  TreatMissingData is notBreaching. That is not recovery.
+- Log: `OverflowError: math range error` in `compute_attractiveness_score` (`lambda/src/processor/metrics.py`),
+  called from `_generate_rankings` in the Finalizer.
+- Cause: the 2026-12-18 stake-history fix makes `get_stake_history` return the latest 8 days.
+  `compute_net_tao_flow` seeds the 30-day EMA with the first daily difference at full weight. A large drop at
+  the left edge of the window then gives an enormous negative EMA. Observed windows: SN11 through 12-19,
+  EMA -1,530,960.13; SN117 through 12-20, EMA -772,067.00; SN43 through 12-21, EMA -862,291.31. `math.exp`
+  overflows above an exponent of about 709.78. The breaking subnet changes as the window slides.
+- Effect: no rankings, briefing, site upload or conformance metric after 2026-12-19 18:00 UTC. Collectors and
+  processors continued through the last check on 2026-12-21.
+- Local fix in this working tree: evaluate the sigmoid in two sign branches so the `exp` argument is
+  non-positive; seven regression tests in `tests/properties/test_ranking.py`; regenerated `kb/metrics-reference.md`.
+  Full suite: 363 passed. No commit or deploy yet.
+- Follow-up, not part of this crash fix: the 30-day EMA seeded from only 8 days is still biased. Defect 2
+  proposes using `SubnetEmaTaoFlow` instead.
 
 ### Cost and safety bounds (all in code, do not loosen without review)
 
@@ -128,6 +153,7 @@ The first fully consistent rankings will be that run.
 
 | # | Item | Notes |
 |---|---|---|
+| 0 | **Finalizer crashes on scheduled runs since 2026-12-20 06:00 UTC** | OverflowError in the flow sigmoid. Fix is in the local working tree, not committed or deployed. See "Active incident" above. |
 | 1 | **SN5 and SN123 stopped updating about 45 hours before 2026-12-18 16:30 UTC** | Cause unknown. Needs `AWS_PROFILE=tao bash scripts/aws_log_audit.sh` (existing `output/aws-log-audit.md` is from 2026-12-13). Leading hypothesis: repeated collector failures plus the 26 h cooldown (trap 6). Check their schedules (`tao-subnet-5`, `tao-subnet-123`) and `collection_attempt_at` cooldown. SN133 was at 29 h. |
 | 2 | Flow signal measures alpha-stake compounding, not TAO flow | `Net TAO Flow` uses the sum of validators' alpha stake day over day, saturating sigmoid at 500. The chain's `SubnetEmaTaoFlow` is already collected (`raw/chain-data`, key `subnet_ema_tao_flow`) and should replace it. |
 | 3 | Zero-incentive earners | SN44 has 13 neurons earning half its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74, SN107: 1). They are not counted as miners or validators. What they are is unexplained; probably also the "extra 7.3% emission" seen on SN44 on 2026-12-15. |
@@ -139,6 +165,9 @@ The first fully consistent rankings will be that run.
 
 ### Next actions for the next agent (in order)
 
+0. **Deploy the Finalizer overflow fix.** Review the local diff, commit it, and deploy from the user's terminal.
+   Verify the next scheduled run logs `status: success` and `/data/metadata.json` has a fresh `generated_at`.
+   The actions below were written before the incident and should be re-checked against live state.
 1. After **06:00 UTC 2026-12-19**: fetch `/data/rankings.json` and check every one of the 141 rows has
    `incentive_burn`, `alpha_apr_gross_percent`, `root_proportion`; `staking_rankings.json` is non-empty and
    has `gross_apr_percent`; SN9 is no longer first on a 49% APY; SN95 and other 100%-burn subnets have yield 0.
@@ -343,7 +372,7 @@ scripts/                       # deploy.sh, verify_deploy.sh, validate_*.py, aws
 
 ```bash
 /opt/homebrew/bin/python3.12 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest tests/ -q                      # 356 tests
+pytest tests/ -q                      # 363 tests locally
 pytest tests/unit/test_golden_chain.py -v   # the arbiter for the math
 python scripts/validate_chain_assumptions.py
 python scripts/validate_all_metrics.py

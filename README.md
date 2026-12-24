@@ -21,7 +21,9 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 ## Status
 
-**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-18. All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC. 356 tests pass.
+**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-18. All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
+
+**Active incident (2026-12-23):** scheduled Finalizer runs have failed with an OverflowError since 06:00 UTC on 2026-12-20; the public site is frozen at the 2026-12-19 18:00 UTC output. A local numerically stable sigmoid fix is awaiting commit and deploy. See the handoff. Local test suite: 363 passing.
 
 | Phase | Status | Description |
 |-------|--------|-------------|
@@ -32,7 +34,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 | 5. Site & Deployment | Complete | Jinja2 site, CDK, E2E test, sanity check |
 | Remediation 2026-12 | Complete | Zero-data bug fixed, free-tier caps, APR and burn math corrected and validated against the chain and Taostats |
 
-Known open items are listed in the handoff (stalled SN5 and SN123, flow signal, taoflow health stub, emission noise).
+Known open items are listed in the handoff (the Finalizer overflow, stalled SN5 and SN123, flow signal, taoflow health stub, emission noise).
 
 ## Quick Start
 
@@ -47,7 +49,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (356 passing as of 2026-12-18)
+# Run tests (363 passing locally; 356 on the deployed code)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)
