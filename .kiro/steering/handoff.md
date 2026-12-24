@@ -25,17 +25,16 @@ inclusion: always
 - **Visual explanations**: for complex information the user wants a self-contained, visually rich HTML page (see the `*.html` files in the repo root for the style).
 - **Never deploy, commit or push without the user's approval.** Approval can be given once for a named batch of work.
 
-## START HERE: current state (updated 2026-12-23)
+## START HERE: current state (updated 2026-12-24 06:02 UTC)
 
-**One paragraph.** Production runs the 2026-12-18 code from `a1e7419`; the docs commits after it are on
-`origin/main` at `0bf5a24`. The 2026-12-18 deploy replaced the APY formula, replaced the owner-concentration
-signal with the incentive burn, fixed the density, reward-model and stake-history logic, and added hard cost
-caps. The 18:00 UTC Finalizer run on 2026-12-19 produced the first fully consistent rankings (141 rows with the
-new fields). **The scheduled Finalizer has been failing since 06:00 UTC on 2026-12-20**, so the public site is
-frozen at the 2026-12-19 18:00 UTC output. Root cause: `math.exp(-net_flow_ema / 500)` in
-`compute_attractiveness_score` overflows when the latest-8-day EMA window seeds on a large one-day stake drop
-(SN11, SN117, then SN43 as the window slid). A numerically stable sigmoid fix and regression tests are in the
-local working tree; they are not committed or deployed.
+**One paragraph.** Production runs `99ab7fd`, the 2026-12-18 release plus the Finalizer overflow fix, deployed
+2026-12-24 05:43 UTC (`UPDATE_COMPLETE`). The scheduled Finalizer had been crashing since 06:00 UTC on 2026-12-20,
+leaving the site frozen at the 2026-12-19 18:00 UTC output. Root cause: `math.exp(-net_flow_ema / 500)` in
+`compute_attractiveness_score` overflowed when the latest-8-day EMA window was seeded by a large one-day stake
+drop (SN11, SN117, then SN43 as the window slid). The fix uses a numerically stable sigmoid and adds seven
+regression tests. The first post-fix scheduled Finalizer run at **06:00 UTC on 2026-12-24 succeeded**: 143
+rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero Lambda Errors. Post-deploy
+`validate_all_metrics.py` still reports 3 deviations; see the test and verification state below.
 
 ### Environment and access (read this before trying anything on AWS)
 
@@ -54,20 +53,19 @@ local working tree; they are not committed or deployed.
 
 | Item | State |
 |---|---|
-| Collector, Processor, Finalizer, Discovery, Researcher, Market Observer, Strategizer Lambdas | Deployed, `UPDATE_COMPLETE` 2026-12-18 ~17:31 UTC |
+| Collector, Processor, Finalizer, Discovery, Researcher, Market Observer, Strategizer Lambdas | Deployed, `UPDATE_COMPLETE` 2026-12-24 05:43 UTC |
 | Daily invocation caps (`execution_budget.py`) and zero retries | Deployed |
-| ScaleType fix (`chain_values.to_int`) | Deployed (live data is non-zero for 141 subnets) |
+| ScaleType fix (`chain_values.to_int`) | Deployed (live data is non-zero for 143 subnets) |
 | Alpha APR (net, gross, root share) and staking rankings on it | Deployed; visible per subnet as it is reprocessed |
 | Incentive burn replaces owner concentration; burn neuron excluded from miner yield, reward model and density | Deployed; same |
 | Density counts only neurons with incentive > 0 | Deployed |
 | Stake-history latest-days fix, miners-only reward model, conformance alarm | Deployed |
 | `scripts/verify_deploy.sh`: SN1 and SN95 all checks pass after the deploy | Done |
-| 18:00 UTC 2026-12-19 Finalizer run | Produced the last consistent output: 141 rankings with alpha APR, root proportion and incentive burn |
-| Scheduled Finalizer since 06:00 UTC 2026-12-20 | **FAILING** with OverflowError in compute_attractiveness_score. The site is frozen at the 2026-12-19 18:00 UTC output. Local fix is not committed or deployed. |
+| 06:00 UTC 2026-12-24 Finalizer run | **SUCCESS**: 143 rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero Lambda Errors |
 
 ### Test and verification state
 
-- **356 tests passed on the deployed commit; 363 pass in the local working tree** (148 property, 180 unit, 6 integration, 29 CDK) after adding seven overflow regressions. `pytest tests/ -q`, about 20 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
+- **363 tests pass on deployed commit `99ab7fd`** (148 property, 180 unit, 6 integration, 29 CDK), including seven overflow regressions. `pytest tests/ -q`, about 20 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
 - `tests/unit/test_golden_chain.py` pins the math to values recorded from the chain and from Taostats
   (SN1, SN64, SN95, fixture `tests/fixtures/chain_golden.json`): emission conservation, root proportion
   (13.48%, 19.35%), validator alpha share, incentive burn (0.522, 1.0, 0), SN1 miner yield 2.30 TAO/day,
@@ -77,11 +75,13 @@ local working tree; they are not committed or deployed.
   earners. The script does not call the changed attractiveness-score function; this is the open
   zero-incentive-earner/data-quality issue. Output `output/chain-assumptions.json`.
 - `scripts/validate_all_metrics.py` compares LIVE output with values re-derived from raw chain storage (no call
-  into `MetricsEngine`). Before the deploy it failed on APY (expected) and on price drift of 0.2% to 7.6%
-  (data age, not a defect). Re-run it after the Finalizer overflow fix is deployed and a fresh run succeeds.
+  into `MetricsEngine`). The run at 2026-12-24 06:01 UTC, after the fresh Finalizer output, reported 3
+  deviations: SN1 `net_tao_yield` 40.6%, SN11 `alpha_price` 9.1% and SN64 `alpha_price` 2.2%. Those snapshots
+  were about 10 hours old and SN1 has only 3 earning miners, so snapshot age and epoch noise are the first
+  things to check. The script does not call `compute_attractiveness_score`; this is unrelated to the sigmoid fix.
 - `scripts/verify_deploy.sh`: runs the collector for chosen subnets, waits for the Processor, checks derived values.
 
-### Active incident: Finalizer OverflowError (diagnosed 2026-12-23)
+### Resolved incident: Finalizer OverflowError (diagnosed 2026-12-23, fixed 2026-12-24)
 
 - `tao-finalizer-errors` entered ALARM after each failed scheduled run: 2026-12-20 06:01 and 18:01 UTC, and
   2026-12-21 06:01 and 18:01 UTC. It returns to OK about 45 minutes later because the period is 900 s and
@@ -95,9 +95,9 @@ local working tree; they are not committed or deployed.
   overflows above an exponent of about 709.78. The breaking subnet changes as the window slides.
 - Effect: no rankings, briefing, site upload or conformance metric after 2026-12-19 18:00 UTC. Collectors and
   processors continued through the last check on 2026-12-21.
-- Local fix in this working tree: evaluate the sigmoid in two sign branches so the `exp` argument is
-  non-positive; seven regression tests in `tests/properties/test_ranking.py`; regenerated `kb/metrics-reference.md`.
-  Full suite: 363 passed. No commit or deploy yet.
+- Fix: evaluate the sigmoid in two sign branches so the `exp` argument is non-positive; seven regression
+  tests in `tests/properties/test_ranking.py`; regenerated `kb/metrics-reference.md`. Committed as `99ab7fd`
+  and deployed 2026-12-24 05:43 UTC. The first scheduled run at 06:00 UTC succeeded.
 - Follow-up, not part of this crash fix: the 30-day EMA seeded from only 8 days is still biased. Defect 2
   proposes using `SubnetEmaTaoFlow` instead.
 
@@ -153,7 +153,6 @@ local working tree; they are not committed or deployed.
 
 | # | Item | Notes |
 |---|---|---|
-| 0 | **Finalizer crashes on scheduled runs since 2026-12-20 06:00 UTC** | OverflowError in the flow sigmoid. Fix is in the local working tree, not committed or deployed. See "Active incident" above. |
 | 1 | **SN5 and SN123 stopped updating about 45 hours before 2026-12-18 16:30 UTC** | Cause unknown. Needs `AWS_PROFILE=tao bash scripts/aws_log_audit.sh` (existing `output/aws-log-audit.md` is from 2026-12-13). Leading hypothesis: repeated collector failures plus the 26 h cooldown (trap 6). Check their schedules (`tao-subnet-5`, `tao-subnet-123`) and `collection_attempt_at` cooldown. SN133 was at 29 h. |
 | 2 | Flow signal measures alpha-stake compounding, not TAO flow | `Net TAO Flow` uses the sum of validators' alpha stake day over day, saturating sigmoid at 500. The chain's `SubnetEmaTaoFlow` is already collected (`raw/chain-data`, key `subnet_ema_tao_flow`) and should replace it. |
 | 3 | Zero-incentive earners | SN44 has 13 neurons earning half its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74, SN107: 1). They are not counted as miners or validators. What they are is unexplained; probably also the "extra 7.3% emission" seen on SN44 on 2026-12-15. |
@@ -165,13 +164,11 @@ local working tree; they are not committed or deployed.
 
 ### Next actions for the next agent (in order)
 
-0. **Deploy the Finalizer overflow fix.** Review the local diff, commit it, and deploy from the user's terminal.
-   Verify the next scheduled run logs `status: success` and `/data/metadata.json` has a fresh `generated_at`.
-   The actions below were written before the incident and should be re-checked against live state.
-1. After **06:00 UTC 2026-12-19**: fetch `/data/rankings.json` and check every one of the 141 rows has
-   `incentive_burn`, `alpha_apr_gross_percent`, `root_proportion`; `staking_rankings.json` is non-empty and
-   has `gross_apr_percent`; SN9 is no longer first on a 49% APY; SN95 and other 100%-burn subnets have yield 0.
-   Then run `python scripts/validate_all_metrics.py` (APY rows should pass, SN44 density should pass).
+0. **DONE 2026-12-24:** `99ab7fd` is deployed. The 06:00 UTC Finalizer run succeeded (143 rankings,
+   conformance `all_passed`, fresh site at 06:00:52 UTC), so the overflow incident is closed.
+1. **Investigate the three post-deploy validation deviations.** `validate_all_metrics.py` reported SN1
+   `net_tao_yield` 40.6%, SN11 `alpha_price` 9.1%, SN64 `alpha_price` 2.2%. Snapshots were about 10 h old and
+   SN1 has 3 earning miners; check snapshot-age price and epoch emission noise before treating these as defects.
 2. Ask the user to run `scripts/aws_log_audit.sh` and diagnose SN5 and SN123 (defect 1).
 3. Decide with the user: Finalizer cap 2 to 3 (trap 1), `taoflow_health` real inputs (trap 4), 7-day emission
    averaging (trap 3), `SubnetEmaTaoFlow` for the flow signal (defect 2).

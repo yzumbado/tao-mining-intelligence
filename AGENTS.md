@@ -9,9 +9,9 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Deployed 2026-12-18 from `main` (`a1e7419`; docs-only commits after). 356 tests passed there; 363 pass locally after
-the overflow regression. The scheduled Finalizer has failed since 2026-12-20 06:00 UTC (OverflowError), so the site
-is frozen at the 2026-12-19 18:00 UTC output. A local fix awaits commit and deploy. See the handoff.
+Production is `99ab7fd`, deployed 2026-12-24 05:43 UTC. 363 tests pass. The 06:00 UTC Finalizer run succeeded
+after the overflow fix: 143 rankings, fresh site at 06:00:52 UTC, alarm OK, zero Lambda Errors. Post-deploy
+`validate_all_metrics.py` still reports 3 deviations to investigate. See the handoff.
 
 ## Rules
 1. **Do not deploy, commit or push without the user's approval.** Approval can cover a named batch.

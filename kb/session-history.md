@@ -14,8 +14,11 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   math.exp limit of about 709.78.
 - Local fix: evaluate the sigmoid in two sign branches so the exp argument is non-positive. Added seven
   regression tests, including a call to the real `_generate_rankings` with SN43's flow input. Suite: 363 passed.
-  `scripts/validate_chain_assumptions.py` gave 14/15; SN3 failed an unrelated data-quality assumption (0.37
-  emission ratio, 0.60 validator share, 23 zero-incentive earners). No commit or deploy yet.
+  Committed as `99ab7fd` and deployed 2026-12-24 05:43 UTC. The 06:00 UTC Finalizer run succeeded: 143
+  rankings, conformance all_passed, site generated 06:00:52 UTC, alarm OK, zero Lambda Errors.
+  `validate_chain_assumptions.py` gave 14/15; SN3 failed an unrelated data-quality assumption (0.37 emission
+  ratio, 0.60 validator share, 23 zero-incentive earners). Post-deploy `validate_all_metrics.py` reported 3
+  deviations: SN1 net_tao_yield 40.6%, SN11 alpha_price 9.1%, SN64 alpha_price 2.2%.
 
 ### Session 2026-12-12 to 2026-12-18 (remediation, review, deploy)
 
