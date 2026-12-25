@@ -21,14 +21,11 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 ## Status
 
-**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-24 (`99ab7fd`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
+**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`af6b7d3`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 
-**Local data-quality + protocol-collection batch (2026-12-24, not committed or deployed):** the validation gate passes, the net-flow EMA uses daily differences of the live cumulative `SubnetTaoFlow` counter, `taoflow_health` reads real histories, and the Collector now captures emission weights, v509 credited flow and emission-gate info. `scripts/protocol_snapshot.py` produced a block-pinned snapshot at block 9,793,581 (spec 602, 143 subnets); independent Taostats validation matched 9 subnets. 478 tests pass. See the handoff, `kb/protocol-snapshot.md`, and `output/protocol-decision-2026-12-24.md`.
-
-**Phase 2 batch (same local tree, not committed or deployed):** Incentive Burn is now `MinerBurned[netuid].bits / 2**32` in snapshot, derived metrics and ranking (`owner_incentive_diagnostic` is a separate diagnostic; the weight burn slot is distinct). The local realized-emission study (R1) has its pure helper and replay fixture and is NOT wired to production (R3 deferred); the RANKING|LATEST item-size guard (soft 368,640 B / hard 409,600 B; the pre-R2 330,902 B fixture is kept as legacy; the current-schema fixture is 361,574 B) protects DynamoDB writes; `scripts/validate_taostats.py` automates the Taostats checks. **760 tests pass.** The R2.7 real Collector timing gate and product sign-off are still pending before deploy.
-
+**Data-foundation deployment (2026-12-25, `af6b7d3`):** the data-quality, v440-v602 protocol-collection and Phase 2 batches are live. Incentive Burn is `MinerBurned[netuid].bits / 2**32`; `owner_incentive_diagnostic` is separate; R3 realized-emission APR wiring stays deferred. The RANKING|LATEST guard, protocol snapshot, realized-emission study and Taostats validator are deployed or available locally. 760 tests pass; pre-deploy `validate_all_metrics.py` is 5/5 and `validate_chain_assumptions.py` is 15/15. R2.7 passed: SN62 14.64 s / 229 MB and SN1 10.92 s / 266 MB, both 200/no FunctionError against 30 s / 1024 MB. Next: the Data Foundation plan in `kb/data-readiness-improvement-plan-2026-12-25.md`.
 | Phase | Status | Description |
 |-------|--------|-------------|
 | 1. Validation | Complete | SDK connectivity, DynamoDB, SQS/SNS validated |
@@ -38,7 +35,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 | 5. Site & Deployment | Complete | Jinja2 site, CDK, E2E test, sanity check |
 | Remediation 2026-12 | Complete | Zero-data bug fixed, free-tier caps, APR and burn math corrected and validated against the chain and Taostats |
 
-Known open items are listed in the handoff (non-default-weight APR and the deferred R3 realized-emission wiring, the pending R2.7 Collector timing gate, SN62 collector timeout, emission noise).
+Known open items are listed in the handoff (non-default-weight APR and the deferred R3 realized-emission wiring, Taostats tolerance calibration, SN62 collector timeout, emission noise, and the Data Foundation v1 plan).
 
 ## Quick Start
 
@@ -53,7 +50,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (760 passing in the local working tree; 363 on deployed 99ab7fd)
+# Run tests (760 passing on deployed af6b7d3)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)

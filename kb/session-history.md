@@ -26,6 +26,15 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   owner_incentive_diagnostic, the missing-MinerBurned exclusion policy, and removed the
   cross-block burn comparison. The test author then regenerated the fixtures (real SN51 golden, current-schema size fixture, Taostats real burn + SN120) and added the live-path regressions.
 
+### Session 2026-12-25: W0 shipped, R2.7 timing gate passed
+
+- Fixed the pre-existing slippage Hypothesis flake by respecting the documented 1e-7 noise floor; 760 tests pass.
+- The archive fallback fixes pre-deploy `validate_all_metrics.py` when a lite node has pruned a snapshot source block.
+- Commit `af6b7d3` deployed 2026-12-25 14:19 UTC: 760-test tree, MinerBurned Incentive Burn, protocol collection, ranking guard and validation fallback. User approved the score change.
+- R2.7 gate passed: SN62 14,636.84 ms / 229 MB, SN1 10,915.25 ms / 266 MB, both StatusCode 200 with no FunctionError (limits 30 s / 1024 MB). Fresh 2026-12-25 derived metrics for both include the new fields. Evidence: `output/r2.7-timing-gate-2026-12-25.json`.
+- Operator environment: use exported STS credentials for CDK (login_session provider needs botocore[crt]); set CDK_HOME to a writable dir and CDK_DEFAULT_ACCOUNT; CDK CLI >= 2.1149 needed for aws-cdk-lib 2.279.0 (used temp 2.1152). Unset AWS_PROFILE for pytest because valid login creds break four tests via MissingDependencyException without botocore[crt].
+- Open: Taostats live check at block 9,798,252 has 2 tolerance failures (one subnet's derived validator root/alpha shares off ~1.46e-6 vs 1e-6); 60 non-default APR unvalidated; R3 deferred. Next is W1 data contract.
+
 ### Session 2026-12-24: Data-quality cleanup and Bittensor protocol review
 
 - `validate_all_metrics.py` now passes all 5 reference subnets. SN1's yield error came from counting the owner burn
