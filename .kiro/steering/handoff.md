@@ -45,7 +45,7 @@ failures are one subnet's derived `validator_root_share` and `validator_alpha_sh
 against the 1e-6 provisional tolerance. Tolerance calibration is still open. The Finalizer budget for
 2026-12-25 is 1/2 already used at this checkpoint; the next scheduled run is 18:00 UTC.
 
-**Next plan:** `kb/data-readiness-improvement-plan-2026-12-25.md` (Data Foundation v1). W0 is now done; next
+**Next plan:** `kb/data-readiness-improvement-plan-2026-12-25.md` (Data Foundation v1). The W0 deployment is live; one validation tolerance remains open. Next
 is W1 (canonical data contract).
 
 **Data-quality batch (deployed 2026-12-25 in af6b7d3; built 2026-12-24).** `validate_all_metrics.py` now passes all 5
@@ -103,7 +103,7 @@ and its mismatch is WARN (never FAIL): the recorded same-block SN1 pair at 9,794
 0.000966 pp. Golden replay now uses the recorded 21-key gate_state (38 observation keys, no
 hard-coded 2-key dict). 760 tests pass; R2.7 gate passed and product sign-off received 2026-12-25.
 
-**W0 completed (2026-12-25).** Plan: `kb/data-readiness-improvement-plan-2026-12-25.md`. The slippage
+**W0 deployment completed (2026-12-25).** Plan: `kb/data-readiness-improvement-plan-2026-12-25.md`. The slippage
 Hypothesis flake is fixed (760 tests pass, `git diff --check` clean). The refreshed snapshot at block
 9,798,252 (spec 602, 143 subnets) has MinerBurned for all 143 and 60 non-default weights. The archive
 fallback test fixed the pre-deploy validation failure from lite-state pruning. The deploy needed an
