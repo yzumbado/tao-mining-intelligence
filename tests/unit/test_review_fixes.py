@@ -284,3 +284,44 @@ class TestConformanceMetric:
             mod._verify_outputs([], {"date": "2026-12-15"}, {}, "2026-12-15")
         publish.assert_called_once()
         assert isinstance(publish.call_args[0][0], int)
+
+
+class TestEmissionHistoryReturnsLatest:
+    @mock_aws
+    def test_returns_latest_emission_days_when_more_history_than_limit(self):
+        with patch.dict(os.environ, _AWS_ENV):
+            sm = _state_manager_with_table()
+            for d in range(1, 31):
+                sm.store_daily_emission(1, f"2026-11-{d:02d}", 1000.0 + d)
+            days = [item["SK"] for item in sm.get_emission_history(1, days=8)]
+            assert days == [f"2026-11-{d:02d}" for d in range(23, 31)]
+
+    @mock_aws
+    def test_fewer_emission_days_than_limit_returns_all(self):
+        with patch.dict(os.environ, _AWS_ENV):
+            sm = _state_manager_with_table()
+            for d in range(1, 4):
+                sm.store_daily_emission(3, f"2026-11-{d:02d}", float(d))
+            assert len(sm.get_emission_history(3, days=8)) == 3
+
+
+class TestTaoflowHistoryWiring:
+    def test_processor_uses_stake_and_emission_history(self):
+        from src.processor import handler as handler_mod
+        from src.models.enums import TaoflowStatus
+
+        sm = MagicMock()
+        sm.get_stake_history.return_value = [
+            {"total_stake": 1000.0 - i * 10} for i in range(9)]
+        sm.get_emission_history.return_value = [
+            {"total_emission": 100.0} for _ in range(9)]
+        old = handler_mod._state_manager
+        handler_mod._state_manager = sm
+        try:
+            result = handler_mod._compute_taoflow_health(7)
+        finally:
+            handler_mod._state_manager = old
+
+        assert result.status == TaoflowStatus.DECLINING
+        sm.get_stake_history.assert_called_once_with(7)
+        sm.get_emission_history.assert_called_once_with(7)

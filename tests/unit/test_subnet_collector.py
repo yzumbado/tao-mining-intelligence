@@ -66,3 +66,43 @@ class TestEventParsing:
             result = handle(sqs_event, None)
 
         assert result["status"] == "complete"
+
+
+class _NumericWrapper:
+    def __init__(self, value):
+        self.value = value
+
+
+class _ChainDataSubstrate:
+    def __init__(self, values):
+        self.values = values
+
+    async def query(self, module, storage_function, params):
+        return self.values.get(storage_function)
+
+
+class _ChainDataSub:
+    def __init__(self, values):
+        self.substrate = _ChainDataSubstrate(values)
+
+
+class TestChainDataCollection:
+    def test_decodes_frozen_ema_flow_and_stores_last_update_block(self):
+        import asyncio
+        from unittest.mock import MagicMock
+        from src.subnet_collector import handler
+
+        values = {
+            "SubnetEmaTaoFlow": _NumericWrapper((8466530, {"bits": -(1 << 64)})),
+            "SubnetTaoFlow": _NumericWrapper(-1234567890),
+            "SubnetOwnerHotkey": _NumericWrapper("5Owner"),
+        }
+        storage = MagicMock()
+        with patch.object(handler, "_storage", storage):
+            asyncio.run(handler._collect_subnet_chain_data(_ChainDataSub(values), 7, "2026-12-24"))
+
+        storage.store_snapshot.assert_called_once()
+        _path, data = storage.store_snapshot.call_args[0]
+        assert data["data"]["subnet_ema_tao_flow"] == -1.0
+        assert data["data"]["subnet_ema_tao_flow_last_block"] == 8466530
+        assert data["data"]["subnet_tao_flow"] == -1234567890

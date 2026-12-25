@@ -1,0 +1,25 @@
+{
+ "alpha_map": {
+  "n_entries": 51,
+  "sum": 82.21071557
+ },
+ "mg_field": {
+  "n_entries": 256,
+  "nonzero_entries": 10,
+  "sum": 58.055619754
+ },
+ "missing_alpha": 24.155095816000006,
+ "missing_alpha_fraction": 0.2938193111265727,
+ "provenance": {
+  "block_hash": "0xca59ce34579e3716e3c3b08e1570cf659020353b713ddcc63268caae9c6221fb",
+  "block_number": 9794171,
+  "method": "query_map AlphaDividendsPerSubnet / RootAlphaDividendsPerSubnet at the block hash, versus AsyncSubtensor.metagraph(51, block=9794171).alpha_dividends_per_hotkey",
+  "note": "The metagraph field is demonstrably incomplete (nonzero entries only); the two storage maps are the only valid payout source.",
+  "recorded_from": "archive RPC/websocket https://archive.chain.opentensor.ai at block 9794171, 2026-12-24 (SN51)"
+ },
+ "root_map": {
+  "n_entries": 46,
+  "sum": 18.03107273
+ },
+ "schema_version": "1.0.0"
+}

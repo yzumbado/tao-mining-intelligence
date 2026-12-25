@@ -1,0 +1,21 @@
+{
+ "emission_disabled_netuids": [
+  35,
+  95,
+  104
+ ],
+ "missing_gate_row_netuids": [
+  109,
+  138,
+  142,
+  143
+ ],
+ "probe_netuids": {
+  "gate_row_missing": 109,
+  "subnet_emission_enabled_false": 95
+ },
+ "schema_version": "1.0.0",
+ "snapshot_block": 9793581,
+ "snapshot_hash": "0x2e4ffd3d77ed6e4cf6533288d62c18332f8401576dfc046e15bdc26ede2c4b64",
+ "source": "output/protocol-snapshot.json summary at block 9793581"
+}

@@ -24,6 +24,7 @@ import boto3
 from src.config import PipelineConfig, get_config
 from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
+from src.models.schemas import TaoflowHealth
 from src.processor.metrics import MetricsEngine
 from src.state.state_manager import StateManager
 from src.storage.storage_layer import StorageLayer
@@ -113,7 +114,12 @@ def handle(event: dict, context: Any) -> dict:
         # burned share of miner incentive. It is excluded from miner statistics.
         chain_data = _storage.read_snapshot(
             _storage.get_date_path("raw/chain-data", date, netuid))
-        owner_hotkey = (chain_data or {}).get("data", {}).get("subnet_owner_hotkey", "")
+        chain_values = (chain_data or {}).get("data", {})
+        owner_hotkey = chain_values.get("subnet_owner_hotkey", "")
+        emission_weights = chain_values.get("emission_weights")
+        credited_flow = chain_values.get("credited_flow")
+        emission_gate_info = chain_values.get("emission_gate_info")
+        gate_state = chain_values.get("gate_state")
         miner_neurons = MetricsEngine.real_miners(owner_hotkey, neurons)
 
         # Compute all metrics
@@ -166,9 +172,6 @@ def handle(event: dict, context: Any) -> dict:
             current_block)
         metrics_computed.append("churn")
 
-        # Taoflow health (graceful degradation — insufficient history returns HEALTHY)
-        taoflow = MetricsEngine.compute_taoflow_health([], [])
-        metrics_computed.append("taoflow_health")
 
         # Validator landscape
         validator_landscape = MetricsEngine.compute_validator_landscape(neurons, alpha_price)
@@ -180,8 +183,15 @@ def handle(event: dict, context: Any) -> dict:
         total_val_stake = sum(v.alpha_stake for v in validators)  # for Net TAO Flow tracking
         avg_take = (sum(v.delegate_take for v in validators) / len(validators)
                     if validators else 0.18)
+        # v481 caveat: the weight vector alone does not give the realized
+        # validator/miner split. Unused miner budget is later routed to local
+        # alpha validators (run_coinbase.distribute_emission), so the
+        # weight-derived validator_alpha_share_of_slot is not the APR share.
+        # Keep the pre-v481 realized-emission formula until a non-default
+        # share has been revalidated against Taostats.
         alpha_apr = MetricsEngine.compute_alpha_apr(
-            total_val_emission, total_val_stake, root_proportion, avg_take)
+            total_val_emission, total_val_stake, root_proportion, avg_take,
+        )
         real_apy = alpha_apr["net_percent"]
         metrics_computed.append("real_apy")
 
@@ -194,11 +204,38 @@ def handle(event: dict, context: Any) -> dict:
         _store_daily_stake(netuid, date, total_val_stake)
         _store_daily_emission(netuid, date, total_val_emission)
 
+        # Taoflow health uses the latest eight daily totals, including today's.
+        taoflow = _compute_taoflow_health(netuid)
+        metrics_computed.append("taoflow_health")
+
         # Self-mining risk detection
         self_mining_risk = MetricsEngine.compute_self_mining_risk(neurons)
         metrics_computed.append("self_mining_risk")
 
-        incentive_burn = MetricsEngine.compute_incentive_burn(owner_hotkey, neurons)
+        # Incentive Burn = MinerBurned[netuid].bits / 2**32 from the pinned
+        # protocol snapshot (R2). The owner-hotkey incentive is a separate
+        # diagnostic only and is never used as the burn value.
+        incentive_burn = chain_values.get("incentive_burn")
+        incentive_burn_source = "MinerBurned" if incentive_burn is not None else None
+        incentive_burn_block = (incentive_burn or {}).get("source_block_number")
+        incentive_burn_status = (incentive_burn or {}).get("status")
+        # Owner-incentive diagnostic: collected from the same metagraph snapshot
+        # (R2). Fall back to the snapshot neurons for older payloads. It is a
+        # diagnostic only, never the Incentive Burn and never a score input.
+        owner_incentive_diagnostic = (
+            snapshot.get("metadata") or {}).get("owner_incentive_diagnostic")
+        if owner_incentive_diagnostic is None:
+            owner_incentive_diagnostic = chain_values.get("owner_incentive_diagnostic")
+        if owner_incentive_diagnostic is None:
+            owner_diag = MetricsEngine.compute_owner_incentive_diagnostic(
+                owner_hotkey, neurons)
+            owner_incentive_diagnostic = {
+                **owner_diag,
+                "owner_hotkey": owner_hotkey or None,
+                "source_block_number": current_block,
+                "status": ("measured" if owner_diag.get("owner_uid") is not None
+                           else "missing"),
+            }
         metrics_computed.append("incentive_burn")
 
         # Store derived metrics to S3
@@ -213,7 +250,15 @@ def handle(event: dict, context: Any) -> dict:
             root_proportion=root_proportion,
             pool_tao_liquidity=pool_tao,
             registration_cost_tao=reg_cost_tao,
-            source_block_number=current_block)
+            source_block_number=current_block,
+            emission_weights=emission_weights,
+            credited_flow=credited_flow,
+            emission_gate_info=emission_gate_info,
+            gate_state=gate_state,
+            incentive_burn_source=incentive_burn_source,
+            incentive_burn_block=incentive_burn_block,
+            incentive_burn_status=incentive_burn_status,
+            owner_incentive_diagnostic=owner_incentive_diagnostic)
         _storage.store_snapshot(
             _storage.get_date_path("derived/metrics", date, netuid), derived_data)
 
@@ -362,6 +407,15 @@ def _store_daily_emission(netuid: int, date: str, total_emission: float) -> None
         logger.warning(f"Failed to store daily emission for SN{netuid}: {e}")
 
 
+def _compute_taoflow_health(netuid: int) -> TaoflowHealth:
+    """Compute Taoflow health from the latest stake and emission histories."""
+    stake_rows = _state_manager.get_stake_history(netuid)
+    emission_rows = _state_manager.get_emission_history(netuid)
+    stake_history = [float(row["total_stake"]) for row in stake_rows]
+    emission_history = [float(row["total_emission"]) for row in emission_rows]
+    return MetricsEngine.compute_taoflow_health(stake_history, emission_history)
+
+
 
 def _count_recent_registrations(neurons_raw: list[dict], current_block: int) -> int:
     """Count neurons registered in the last ~24h (7200 blocks)."""
@@ -406,10 +460,30 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
                           root_proportion: float = 0.0,
                           pool_tao_liquidity: float = 0.0,
                           registration_cost_tao: float = 0.0,
-                          source_block_number: int = 0) -> dict:
-    """Build the derived metrics JSON structure for S3 storage."""
+                          source_block_number: int = 0,
+                          emission_weights: Optional[dict] = None,
+                          credited_flow: Optional[dict] = None,
+                          emission_gate_info: Optional[dict] = None,
+                          gate_state: Optional[dict] = None,
+                          incentive_burn_source: Optional[str] = None,
+                          incentive_burn_block: Optional[int] = None,
+                          incentive_burn_status: Optional[str] = None,
+                          owner_incentive_diagnostic: Optional[dict] = None) -> dict:
+    """Build the derived metrics JSON structure for S3 storage.
+
+    The v481/v509 protocol fields are optional so derived metrics produced
+    before the new collector fields existed still build and still work with
+    old consumers. When present:
+
+    - ``emission_weights``: SubnetEmissionWeights vector + chain root_share and
+      ``actual_shares`` (alpha validator share after the root carve-out).
+    - ``credited_flow``: the v509 get_all_credited_flow row for this subnet.
+    - ``emission_gate_info``: the read-only 3-stage gate view at collection.
+    - ``gate_state``: live v509 flags and parameters (flow gate off while the
+      price gate is on).
+    """
     now = datetime.now(timezone.utc).isoformat()
-    return {
+    result = {
         "metadata": {
             "netuid": netuid,
             "source_snapshot_date": date,
@@ -480,6 +554,44 @@ def _build_derived_output(netuid, date, dereg_risks, competitive_density,
             "root_proportion": root_proportion,
         },
     }
+    # MinerBurned provenance (R2). Derived from the record itself for callers
+    # that pass incentive_burn only; old payloads without the record get the
+    # legacy zero default and no provenance keys.
+    if incentive_burn is not None:
+        source = incentive_burn_source
+        if source is None and ("bits" in incentive_burn
+                               or "source_block_number" in incentive_burn):
+            source = "MinerBurned"
+        block = (incentive_burn_block if incentive_burn_block is not None
+                 else incentive_burn.get("source_block_number"))
+        status = (incentive_burn_status if incentive_burn_status is not None
+                  else incentive_burn.get("status"))
+        if source is not None:
+            result["data"]["incentive_burn_source"] = source
+        if block is not None:
+            result["data"]["incentive_burn_block"] = block
+        if status is not None:
+            result["data"]["incentive_burn_status"] = status
+    if owner_incentive_diagnostic is not None:
+        result["data"]["owner_incentive_diagnostic"] = owner_incentive_diagnostic
+    return _add_protocol_fields(result, emission_weights, credited_flow,
+                                emission_gate_info, gate_state)
+
+
+def _add_protocol_fields(derived: dict, emission_weights: Optional[dict],
+                         credited_flow: Optional[dict],
+                         emission_gate_info: Optional[dict],
+                         gate_state: Optional[dict]) -> dict:
+    """Attach optional v481/v509 fields without breaking old payloads."""
+    for key, value in (
+        ("emission_weights", emission_weights),
+        ("credited_flow", credited_flow),
+        ("emission_gate_info", emission_gate_info),
+        ("gate_state", gate_state),
+    ):
+        if value is not None:
+            derived["data"][key] = value
+    return derived
 
 
 # ---------------------------------------------------------------------------

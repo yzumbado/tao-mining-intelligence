@@ -2,6 +2,52 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-24 (later): Phase 2 - realized-emission study, MinerBurned, ranking size guard
+
+- Approved spec `.kiro/specs/realized-emission-2026-12/` (revision 3, R1/R2/R4/R5/R6; R3 deferred).
+- R1: `lambda/src/processor/realized_emission.py` pure helper + `scripts/realized_emission_study.py`
+  offline replay; golden fixture `tests/fixtures/realized_emission_golden.json`. Local only; no
+  production wiring, no Collector payout-map read.
+- R2: Incentive Burn = `MinerBurned[netuid].bits / 2**32` in snapshot, derived and ranking;
+  `owner_incentive_diagnostic` separate; weight burn slot distinct; the old owner-I formula is gone.
+  The score/order change is deliberate (product sign-off pending). R2.7 real Collector timing gate
+  (SN62 + one normal subnet under 30 s / 1024 MB) is still pending before deploy.
+- R4: `lambda/src/state/item_size.py` AWS-accurate estimator and trim ladder; `store_ranking`
+  deep-copies and refuses over the 368,640 B soft limit (hard 409,600). The pre-R2 330,902 B
+  fixture is kept as legacy; the current-schema fixture is 361,574 B (346,238 B without owner
+  diagnostic).
+- R5: `scripts/validate_taostats.py` offline fixture plus live mode; block-delta-0-only FAIL,
+  provisional tolerances WARN, gate change ABORT.
+- 759 tests pass (159 property, 565 unit, 6 integration, 29 CDK) after the Phase 2 fixture and live-path test follow-up. Docs updated and metrics reference
+  regenerated. No commit, push, deploy or AWS write.
+- Independent code review REJECTED the first draft; a remediation pass fixed the live R1 path
+  (runtime-info API, archive sampling across dates/epochs, measured epoch spacing), the R5 live
+  alignment/state re-read and severity rules, the 60-subnet per-subnet verdict, Collector
+  owner_incentive_diagnostic, the missing-MinerBurned exclusion policy, and removed the
+  cross-block burn comparison. The test author then regenerated the fixtures (real SN51 golden, current-schema size fixture, Taostats real burn + SN120) and added the live-path regressions.
+
+### Session 2026-12-24: Data-quality cleanup and Bittensor protocol review
+
+- `validate_all_metrics.py` now passes all 5 reference subnets. SN1's yield error came from counting the owner burn
+  neuron as a miner; SN11 and SN64 were compared against fresh prices instead of their snapshot-block price.
+- Net TAO flow now comes from daily differences of the live cumulative `SubnetTaoFlow` counter (RAO to TAO)
+  over up to 30 raw snapshots. The ranking exposes `net_tao_flow_ema`. `SubnetEmaTaoFlow` is frozen at block
+  8,466,530; its decoded value and last-update block are kept only as historical raw data.
+- `taoflow_health` reads real 8-day stake and emission histories (new `StateManager.get_emission_history`).
+- SN62: the 12-23 19:47 UTC collector attempt timed out at 30 s with 1022/1024 MB used. `collection_attempt_at`
+  puts it in the 26 h Discovery cooldown; retry eligible about 21:47 UTC on 12-24.
+- Protocol research: 53 runtime releases from v440 to the live specVersion 602. Material changes include the
+  v440 price gate, v481 per-subnet emission weights (60/143 non-default), v495/v499 multi-mechanism, and the
+  v509/v600 credited-flow gate (live FlowGateEnabled=false, PriceGateEnabled=true, maturity lambda 1.0).
+  See `kb/bittensor-protocol-changes-2026-12-24.md`.
+- Delegated the implementation and validation: an independent builder added `scripts/protocol_snapshot.py`,
+  emission-weight/credited-flow/gate-info decoders, Collector wiring and optional Processor/Finalizer fields;
+  an independent reviewer wrote 100 new tests; an independent analyst checked 9 subnets against Taostats.
+  Snapshot: block 9,793,581, spec 602, 143 subnets, 60 non-default weights, 139 gate rows, block emission
+  0.5 TAO. Taostats matched weight shares and final_weight x 3600 scaling. Screening memo:
+  `output/protocol-decision-2026-12-24.md`. 60 non-default weights still need realized-split APR validation.
+- 478 tests pass. This combined batch is local only: not committed or deployed.
+
 ### Session 2026-12-23: Finalizer overflow diagnosed and fixed locally
 
 - Scheduled Finalizer runs began failing at 06:00 UTC on 2026-12-20. The `tao-finalizer-errors` alarm entered

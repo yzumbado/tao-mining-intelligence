@@ -76,11 +76,39 @@ def test_validator_tao_per_day_matches_taostats(golden, netuid):
         sub["taostats"]["validator_tao_per_day"], rel=0.01)
 
 
-@pytest.mark.parametrize("netuid,expected", [("1", 0.522), ("95", 1.0), ("64", 0.0)])
-def test_incentive_burn_matches_taostats(golden, netuid, expected):
-    sub = golden["subnets"][netuid]
-    burn = MetricsEngine.compute_incentive_burn(sub["owner_hotkey"], _neurons(sub))
-    assert burn["burn_share"] == pytest.approx(expected, abs=0.005)
+BURN_VALIDATION = os.path.join(
+    os.path.dirname(__file__), "..", "fixtures",
+    "miner_burned_validation_2026-12-24.json")
+
+
+def _burn_rows():
+    with open(BURN_VALIDATION) as f:
+        return json.load(f)["rows"]
+
+
+@pytest.mark.parametrize("netuid", [1, 43, 44, 95, 120])
+def test_incentive_burn_matches_taostats(netuid):
+    """Incentive Burn = MinerBurned[netuid].bits / 2**32 (block 9,794,193).
+
+    The old owner-UID incentive definition is deliberately not used: SN44 has
+    owner I = 1.0 but MinerBurned 0.0, SN120 has owner I = 0.0 but
+    MinerBurned 0.0008129459.  The 2026-12-24 validation fixture holds both.
+    """
+    from src.chain_values import decode_miner_burned
+
+    row = next(r for r in _burn_rows()
+               if r["netuid"] == netuid and r["block_number"] == 9794193)
+    bits, share = decode_miner_burned({"bits": row["miner_burned_bits"]})
+    assert bits == row["miner_burned_bits"]
+    assert share == pytest.approx(row["miner_burned"], abs=1e-9)
+    assert share == pytest.approx(row["taostats_incentive_burn"], abs=1e-5)
+
+
+@pytest.mark.parametrize("netuid", [44, 120])
+def test_owner_i_formula_fails_the_miner_burned_discriminators(netuid):
+    row = next(r for r in _burn_rows()
+               if r["netuid"] == netuid and r["block_number"] == 9794193)
+    assert abs(row["owner_i"] - row["miner_burned"]) > 1e-4
 
 
 def test_burn_neuron_excluded_from_miner_yield(golden):

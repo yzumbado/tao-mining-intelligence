@@ -1,0 +1,625 @@
+{
+  "burn_source": {
+    "block_hash": "0x9f0a4e1cacfdb731fb1cf1e1334f114fbaeb3b2ee75f2fb01a991be53f2df2e5",
+    "block_number": 9794193,
+    "note": "snapshot.incentive_burn is the real MinerBurned record at this block: bits/2**32, not the provider percent"
+  },
+  "generated_at": "2026-12-24T16:17:17.575Z",
+  "not_mapped": [
+    "root_proportion_param",
+    "emissions_per_day"
+  ],
+  "note": "Offline Taostats validation fixture. Snapshot emission shares and final weights are the recorded block-9793581 values. Snapshot incentive_burn records are the real MinerBurned bits at block 9794193 (burn_source) -- not placeholders copied from the provider. Provider values are the 16:12Z Taostats page values (block 9793680, delta 99) for the original nine rows. The added SN120 row uses the cached Taostats page (17:50:33Z, page block 9794181); the SN120 incentive_burn_pct is the recorded Taostats value 0.0008117180 at block 9794193 scaled to percent (0.0811718). Divergent burn values at drift are WARN only by the R5.5 drift rule.",
+  "provider": {
+    "block_hash": null,
+    "block_number": 9793680,
+    "block_timestamp": "2026-12-24T16:10:12Z",
+    "source": "https://taostats.io/subnets/<netuid>"
+  },
+  "rows": [
+    {
+      "netuid": 1,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.3543580815345097,
+          "validator_root_share": 0.05564420731877483,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 35.43,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 5.56,
+          "validator_alpha": 35.44
+        },
+        "incentive_burn_pct": 58.35,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 8.25,
+        "tao_emission_total_pct": 0.23
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:09.424Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.3543570094998,
+          "validator_root_share": 0.05564527935348451,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 5.56,
+          "validator_alpha": 35.44
+        },
+        "final_weight": 0.0022919600569561356,
+        "incentive_burn": {
+          "bits": 2446799859,
+          "burn_share": 0.5696899860631675,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 3,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0.6960849924138933,
+          "gamma_share": 0,
+          "miner_share": 0.25,
+          "owner_share": 0,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0,
+          "validator_root_share": 0.05391500758610666,
+          "validator_share": 0.05391500758610666
+        },
+        "emissions_per_day": 144.32,
+        "etao_split": {
+          "burn": 69.61,
+          "gamma": 0,
+          "miner": 25,
+          "owner": 0,
+          "recycle": 0,
+          "root": 5.39,
+          "validator_alpha": 0
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 90.97,
+        "tao_emission_total_pct": 2.53
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:10.144Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.6960849924138933,
+          "gamma_share": 0.0,
+          "miner_share": 0.25,
+          "owner_share": 0.0,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.0,
+          "validator_root_share": 0.05391500758610666,
+          "validator_share": 0.05391500758610666
+        },
+        "etao_split": {
+          "burn": 69.61,
+          "gamma": 0.0,
+          "miner": 25.0,
+          "owner": 0.0,
+          "recycle": 0.0,
+          "root": 5.39,
+          "validator_alpha": 0.0
+        },
+        "final_weight": 0.025271188901643583,
+        "incentive_burn": {
+          "bits": 0,
+          "burn_share": 0.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 4,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.3570107082746135,
+          "validator_root_share": 0.052991580578671,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 326.23,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 5.3,
+          "validator_alpha": 35.7
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 212.59,
+        "tao_emission_total_pct": 5.91
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:10.610Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.35700965554220654,
+          "validator_root_share": 0.05299263331107795,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 5.3,
+          "validator_alpha": 35.7
+        },
+        "final_weight": 0.059064916436005484,
+        "incentive_burn": {
+          "bits": 132554,
+          "burn_share": 3.0862633138895035e-05,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 9,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.35608997634477724,
+          "validator_root_share": 0.053912312508507254,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 173.81,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 5.39,
+          "validator_alpha": 35.61
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 110.93,
+        "tao_emission_total_pct": 3.08
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:11.401Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.35608886459609546,
+          "validator_root_share": 0.053913424257189035,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 5.39,
+          "validator_alpha": 35.61
+        },
+        "final_weight": 0.030814212971928618,
+        "incentive_burn": {
+          "bits": 0,
+          "burn_share": 0.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 35,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.10992543096733141,
+          "validator_root_share": 0.3000768578859531,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 136.56,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 30.01,
+          "validator_alpha": 10.99
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": false,
+        "tao_emission_total": 0,
+        "tao_emission_total_pct": 0
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:12.206Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.10990329317515769,
+          "validator_root_share": 0.3000989956781268,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 30.01,
+          "validator_alpha": 10.99
+        },
+        "final_weight": 0.0,
+        "incentive_burn": {
+          "bits": 0,
+          "burn_share": 0.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": false
+      }
+    },
+    {
+      "netuid": 43,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.335,
+          "owner_share": 0.33,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.2798858359746981,
+          "validator_root_share": 0.05511416402530185,
+          "validator_share": 0.335
+        },
+        "emissions_per_day": 17.47,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 33.5,
+          "owner": 33,
+          "recycle": 0,
+          "root": 5.51,
+          "validator_alpha": 27.99
+        },
+        "incentive_burn_pct": 100,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 0.55,
+        "tao_emission_total_pct": 0.02
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:12.679Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.335,
+          "owner_share": 0.33,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.27988485087640586,
+          "validator_root_share": 0.055115149123594165,
+          "validator_share": 0.335
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 33.5,
+          "owner": 33.0,
+          "recycle": 0.0,
+          "root": 5.51,
+          "validator_alpha": 27.99
+        },
+        "final_weight": 0.00015305426788756436,
+        "incentive_burn": {
+          "bits": 4294967296,
+          "burn_share": 1.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 44,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0.206,
+          "gamma_share": 0.014,
+          "miner_share": 0.16,
+          "owner_share": 0.18,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.385281230154389,
+          "validator_root_share": 0.054718769845611005,
+          "validator_share": 0.44
+        },
+        "emissions_per_day": 178.49,
+        "etao_split": {
+          "burn": 20.6,
+          "gamma": 1.4,
+          "miner": 16,
+          "owner": 18,
+          "recycle": 0,
+          "root": 5.47,
+          "validator_alpha": 38.53
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 109.36,
+        "tao_emission_total_pct": 3.04
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:13.141Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.206,
+          "gamma_share": 0.014,
+          "miner_share": 0.16,
+          "owner_share": 0.18,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.38528009137138725,
+          "validator_root_share": 0.05471990862861276,
+          "validator_share": 0.44
+        },
+        "etao_split": {
+          "burn": 20.6,
+          "gamma": 1.4,
+          "miner": 16.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 5.47,
+          "validator_alpha": 38.53
+        },
+        "final_weight": 0.030368495873911022,
+        "incentive_burn": {
+          "bits": 0,
+          "burn_share": 0.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    },
+    {
+      "netuid": 95,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.33052191526246844,
+          "validator_root_share": 0.07948037359081607,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 54.34,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 7.95,
+          "validator_alpha": 33.05
+        },
+        "incentive_burn_pct": 100,
+        "subnet_emission_enabled": false,
+        "tao_emission_total": 0,
+        "tao_emission_total_pct": 0
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:13.605Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.33051996676018514,
+          "validator_root_share": 0.07948232209309936,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 7.95,
+          "validator_alpha": 33.05
+        },
+        "final_weight": 0.0,
+        "incentive_burn": {
+          "bits": 4294967296,
+          "burn_share": 1.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": false
+      }
+    },
+    {
+      "netuid": 104,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0,
+          "gamma_share": 0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.3405329268122779,
+          "validator_root_share": 0.06946936204100658,
+          "validator_share": 0.4100022888532845
+        },
+        "emissions_per_day": 28.17,
+        "etao_split": {
+          "burn": 0,
+          "gamma": 0,
+          "miner": 41,
+          "owner": 18,
+          "recycle": 0,
+          "root": 6.95,
+          "validator_alpha": 34.05
+        },
+        "incentive_burn_pct": 0,
+        "subnet_emission_enabled": false,
+        "tao_emission_total": 0,
+        "tao_emission_total_pct": 0
+      },
+      "provider_data_updated_at": "2026-12-24T16:12:14.069Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.0,
+          "gamma_share": 0.0,
+          "miner_share": 0.4100022888532845,
+          "owner_share": 0.179995422293431,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.3405313552147714,
+          "validator_root_share": 0.06947093363851309,
+          "validator_share": 0.4100022888532845
+        },
+        "etao_split": {
+          "burn": 0.0,
+          "gamma": 0.0,
+          "miner": 41.0,
+          "owner": 18.0,
+          "recycle": 0.0,
+          "root": 6.95,
+          "validator_alpha": 34.05
+        },
+        "final_weight": 0.0,
+        "incentive_burn": {
+          "bits": 0,
+          "burn_share": 0.0,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": false
+      }
+    },
+    {
+      "netuid": 120,
+      "provider": {
+        "emission_shares": {
+          "burn_share": 0.65,
+          "gamma_share": 0.0,
+          "miner_share": 0.25,
+          "owner_share": 0.0,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.02961818139713677,
+          "validator_root_share": 0.07038181860286323,
+          "validator_share": 0.1
+        },
+        "emissions_per_day": null,
+        "etao_split": {
+          "burn": 65.0,
+          "gamma": 0.0,
+          "miner": 25.0,
+          "owner": 0.0,
+          "recycle": 0.0,
+          "root": 7.04,
+          "validator_alpha": 2.96
+        },
+        "incentive_burn_pct": 0.0811718,
+        "subnet_emission_enabled": true,
+        "tao_emission_total": 190.0,
+        "tao_emission_total_pct": 5.31
+      },
+      "provider_block_number": 9794181,
+      "provider_data_updated_at": "2026-12-24T17:50:33.353Z",
+      "snapshot": {
+        "emission_shares": {
+          "burn_share": 0.65,
+          "gamma_share": 0.0,
+          "miner_share": 0.25,
+          "owner_share": 0.0,
+          "recycle_share": 0.0,
+          "validator_alpha_share": 0.029613797459751373,
+          "validator_root_share": 0.07038620254024863,
+          "validator_share": 0.1
+        },
+        "etao_split": {
+          "burn": 65.0,
+          "gamma": 0.0,
+          "miner": 25.0,
+          "owner": 0.0,
+          "recycle": 0.0,
+          "root": 7.04,
+          "validator_alpha": 2.96
+        },
+        "final_weight": 0.053109451270586666,
+        "incentive_burn": {
+          "bits": 3491576,
+          "burn_share": 0.0008129458874464035,
+          "source_block_number": 9794193,
+          "status": "measured"
+        },
+        "subnet_emission_enabled": true
+      }
+    }
+  ],
+  "schema_version": "1.0.0",
+  "snapshot": {
+    "block_emission_tao": 0.5,
+    "block_hash": "0x2e4ffd3d77ed6e4cf6533288d62c18332f8401576dfc046e15bdc26ede2c4b64",
+    "block_number": 9793581,
+    "block_timestamp": "2026-12-24T15:50:24+00:00",
+    "gate_state": {
+      "flow_gate_enabled": false,
+      "price_gate_enabled": true
+    },
+    "spec_version": 602
+  },
+  "source": "distilled from output/protocol-external-validation-2026-12-24.json and output/protocol-snapshot.json"
+}

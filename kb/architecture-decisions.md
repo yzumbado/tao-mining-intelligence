@@ -593,7 +593,10 @@ high), realized return from stake growth (includes deposits), third-party feeds 
 
 ## Decision 21: Incentive burn is the owner-hotkey neuron's incentive
 
-> **Status**: Implemented and deployed 2026-12-18
+> **Status**: SUPERSEDED 2026-12-24 by Phase 2 R2. Incentive Burn is now
+> `MinerBurned[netuid].bits / 2**32` (U96F32 at the pinned block). The owner-hotkey neuron's
+> incentive is only `owner_incentive_diagnostic`. SN44 owner I = 1.0 but MinerBurned = 0; SN120
+> owner I = 0 but MinerBurned = 0.0008129459. The old owner-I definition was the wrong quantity.
 
 The neuron whose hotkey equals `SubnetOwnerHotkey` holds the incentive the chain burns (Taostats "Incentive Burn": SN1 52%, SN95 100%).
 It is excluded from miner statistics (yield, reward model, density), and the score is multiplied by

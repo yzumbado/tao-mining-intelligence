@@ -1,0 +1,19 @@
+{
+ "fixture": "ranking-item-representative.json",
+ "rows": 142,
+ "item_size_bytes": 330902,
+ "item_size_kib": 323.1,
+ "soft_limit": 368640,
+ "hard_limit": 409600,
+ "headroom_to_soft": 37738,
+ "headroom_to_hard": 78698,
+ "number_rule": "ceil(len(Decimal(str(v)).normalize().as_tuple().digits)/2)+1; zero is one digit -> 2 bytes",
+ "contributions_bytes": {
+  "gate_state": 101672,
+  "emission_weights": 61209,
+  "emission_gate_info": 53521,
+  "credited_flow": 30285,
+  "base_without_protocol_blobs": 84215
+ },
+ "contributions_note": "each field bucket includes its name bytes, value, and the 1-byte per-map-element overhead; base includes top-level names and list/row containers; buckets sum to item_size_bytes"
+}

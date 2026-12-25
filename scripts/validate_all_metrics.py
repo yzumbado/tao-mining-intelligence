@@ -18,6 +18,10 @@ NOTE on APY check: the expected value is re-derived here from raw chain
 storage (SubnetTAO(0), TaoWeight, SubnetAlphaIn/Out, metagraph) with the
 formula written out inline, not by calling MetricsEngine. Root proportion and
 the validator share were checked against Taostats (tests/unit/test_golden_chain.py).
+Non-default v481 emission weights are not used to change this expected APR yet:
+the weight vector alone omits unused miner budget that distribute_emission
+routes to local alpha validators, so the realized share still needs Taostats
+revalidation. The comparison remains the pre-v481 realized-emission formula.
 """
 
 import asyncio
@@ -35,6 +39,7 @@ HISTORY_FILE = Path("data/validation_history.jsonl")
 
 REFERENCE_SUBNETS = [44, 1, 11, 9, 64]
 RANKINGS_URL = "https://dkfh19zkgqq18.cloudfront.net/data/rankings.json"
+METADATA_URL = "https://dkfh19zkgqq18.cloudfront.net/data/metadata.json"
 RPC_ENDPOINT = "https://entrypoint-finney.opentensor.ai"
 
 # Tolerances (percent deviation allowed)
@@ -62,15 +67,41 @@ def _rpc_call(method: str, params: list = None) -> dict:
         return json.loads(resp.read())
 
 
-def _rpc_alpha_price(netuid: int) -> float | None:
-    """Get alpha price via SwapRuntimeApi (no SDK needed)."""
-    params_hex = struct.pack("<H", netuid).hex()
-    result = _rpc_call("state_call", ["SwapRuntimeApi_current_alpha_price", "0x" + params_hex])
-    raw = result.get("result")
+def _decode_alpha_price(raw: str) -> float | None:
+    """Decode a SwapRuntimeApi u64 RAO result into TAO."""
     if not raw or raw == "0x":
         return None
     data = bytes.fromhex(raw[2:])
     return int.from_bytes(data[:8], "little") / 1e9 if len(data) >= 8 else None
+
+
+def _rpc_alpha_price(netuid: int, block_hash: str | None = None) -> float | None:
+    """Get alpha price via SwapRuntimeApi (no SDK needed)."""
+    params_hex = struct.pack("<H", netuid).hex()
+    params = ["SwapRuntimeApi_current_alpha_price", "0x" + params_hex]
+    if block_hash:
+        params.append(block_hash)
+    result = _rpc_call("state_call", params)
+    return _decode_alpha_price(result.get("result") or "")
+
+
+def _rpc_alpha_price_at_block(netuid: int, block_number: int) -> float | None:
+    """Read the price at the block captured in the subnet snapshot, if archived."""
+    block_hash = _rpc_call("chain_getBlockHash", [block_number]).get("result")
+    if not block_hash:
+        return None
+    return _rpc_alpha_price(netuid, block_hash=block_hash)
+
+
+def _canonical_earning_miners(mg, owner_hotkey: str) -> list[int]:
+    """Match the Processor's miner set: incentive earning, non-validator, not owner."""
+    return [
+        i for i in range(int(mg.n))
+        if float(mg.I[i]) > 0
+        and float(mg.E[i]) > 0
+        and float(mg.D[i]) == 0
+        and str(mg.hotkeys[i]) != owner_hotkey
+    ]
 
 
 def _fast_pre_check(our_data: dict) -> bool:
@@ -102,6 +133,8 @@ async def main():
     # Fetch our live output
     with urllib.request.urlopen(RANKINGS_URL) as resp:
         our_data = {r["netuid"]: r for r in json.loads(resp.read())}
+    with urllib.request.urlopen(METADATA_URL) as resp:
+        our_metadata = json.loads(resp.read())
 
     # Fast pre-check: RPC price validation (~2s)
     # If price is way off, skip expensive metagraph pulls
@@ -144,10 +177,10 @@ async def main():
             root_prop = weighted / (weighted + alpha_supply) if alpha_supply > 0 else 1.0
 
             validators = [i for i in range(n) if float(mg.D[i]) > 0]
-            earning_miners = [
-                i for i in range(n)
-                if float(mg.I[i]) > 0 and float(mg.E[i]) > 0
-            ]
+            owner_raw = await sub.substrate.query(
+                "SubtensorModule", "SubnetOwnerHotkey", [netuid])
+            owner_hotkey = str(getattr(owner_raw, "value", owner_raw) or "")
+            earning_miners = _canonical_earning_miners(mg, owner_hotkey)
 
             # Expected values
             val_em = sum(float(mg.E[i]) * tpd for i in validators)
@@ -157,9 +190,17 @@ async def main():
             val_stake = sum(float(mg.AS[i]) for i in validators)
             net_apr = ((1 - root_prop) * val_em / val_stake * 365 * 100 * (1 - 0.18)
                        if val_stake > 0 else 0.0)
+            # Compare like with like: use the price at the subnet's snapshot block.
+            # Public state is pruned on old blocks (e.g. SN1); fall back to latest there.
+            source_block = (our_metadata.get("subnets", {}).get(str(netuid)) or {}).get("source_block")
+            snapshot_price = (_rpc_alpha_price_at_block(netuid, source_block)
+                              if source_block else None)
+            comparison_price = snapshot_price if snapshot_price is not None else price
+            if snapshot_price is not None:
+                print(f"  SN{netuid}: using snapshot-block price at block {source_block}")
             expected = {
-                "alpha_price": price,
-                "net_tao_yield": avg_m * price,
+                "alpha_price": comparison_price,
+                "net_tao_yield": avg_m * comparison_price,
                 "real_apy_percent": net_apr,
                 "competitive_density": len(earning_miners) / n if n > 0 else 0,
             }

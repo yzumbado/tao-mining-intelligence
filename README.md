@@ -23,7 +23,11 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 **Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-24 (`99ab7fd`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
-**Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero. Post-deploy `validate_all_metrics.py` still reports 3 deviations; see the handoff. 363 tests pass.
+**Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
+
+**Local data-quality + protocol-collection batch (2026-12-24, not committed or deployed):** the validation gate passes, the net-flow EMA uses daily differences of the live cumulative `SubnetTaoFlow` counter, `taoflow_health` reads real histories, and the Collector now captures emission weights, v509 credited flow and emission-gate info. `scripts/protocol_snapshot.py` produced a block-pinned snapshot at block 9,793,581 (spec 602, 143 subnets); independent Taostats validation matched 9 subnets. 478 tests pass. See the handoff, `kb/protocol-snapshot.md`, and `output/protocol-decision-2026-12-24.md`.
+
+**Phase 2 batch (same local tree, not committed or deployed):** Incentive Burn is now `MinerBurned[netuid].bits / 2**32` in snapshot, derived metrics and ranking (`owner_incentive_diagnostic` is a separate diagnostic; the weight burn slot is distinct). The local realized-emission study (R1) has its pure helper and replay fixture and is NOT wired to production (R3 deferred); the RANKING|LATEST item-size guard (soft 368,640 B / hard 409,600 B; the pre-R2 330,902 B fixture is kept as legacy; the current-schema fixture is 361,574 B) protects DynamoDB writes; `scripts/validate_taostats.py` automates the Taostats checks. **759 tests pass.** The R2.7 real Collector timing gate and product sign-off are still pending before deploy.
 
 | Phase | Status | Description |
 |-------|--------|-------------|
@@ -34,7 +38,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 | 5. Site & Deployment | Complete | Jinja2 site, CDK, E2E test, sanity check |
 | Remediation 2026-12 | Complete | Zero-data bug fixed, free-tier caps, APR and burn math corrected and validated against the chain and Taostats |
 
-Known open items are listed in the handoff (stalled SN5 and SN123, flow signal, taoflow health stub, emission noise).
+Known open items are listed in the handoff (non-default-weight APR and the deferred R3 realized-emission wiring, the pending R2.7 Collector timing gate, SN62 collector timeout, emission noise).
 
 ## Quick Start
 
@@ -49,12 +53,23 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (363 passing on deployed commit 99ab7fd)
+# Run tests (759 passing in the local working tree; 363 on deployed 99ab7fd)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)
 python scripts/validate_chain_assumptions.py
 python scripts/validate_all_metrics.py
+
+# Read a block-pinned v440-v602 protocol snapshot (emission weights, v509 flow/gate state,
+# runtime version and block). Writes output/protocol-snapshot.json; needs no AWS credentials.
+python scripts/protocol_snapshot.py
+
+# Local read-only R1 realized-emission study (replay the committed golden fixture offline)
+python scripts/realized_emission_study.py --fixture tests/fixtures/realized_emission_golden.json \
+  --no-network --out /tmp/replay.json
+# R5 Taostats validation, offline fixture (live mode fetches the pages >= 2 s apart)
+python scripts/validate_taostats.py --offline tests/fixtures/taostats-validation-2026-12-24.json \
+  --out output/taostats-validation-2026-12-24.json
 ```
 
 > **Note**: The Bittensor SDK requires Python 3.12+. If `pip install` fails with a Python version error, ensure your venv was created with `python3.12`, not the system default.

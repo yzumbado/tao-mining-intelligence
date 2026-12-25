@@ -1,0 +1,23 @@
+{
+ "base_headroom_to_soft": 22402,
+ "base_without_owner_incentive_bytes": 346238,
+ "fixture": "ranking-item-representative-current.json",
+ "hard_limit": 409600,
+ "headroom_to_hard": 48026,
+ "headroom_to_soft": 7066,
+ "included_current_schema_fields": [
+  "net_tao_flow_ema",
+  "incentive_burn_source",
+  "incentive_burn_block",
+  "incentive_burn_status",
+  "owner_incentive"
+ ],
+ "item_size_bytes": 361574,
+ "method": "pre-R2 fixture plus the current _generate_rankings row fields; AWS accounting in lambda/src/state/item_size.py",
+ "note": "330,902 is the pre-R2 fixture size only (ranking-item-representative.json); do not quote it as the current payload size. Current schema is this fixture. Base without owner_incentive is 346,238 bytes; adding the full five-field owner_incentive diagnostic for every row gives this figure. Reviewer quoted ~357,882 for a smaller placeholder shape; the exact figure depends on the diagnostic field lengths.",
+ "owner_incentive_shape": "{\"incentive\":0.0,\"owner_uid\":0,\"owner_hotkey\":\"5OwnerHotkey\",\"source_block_number\":9793581,\"status\":\"measured\"} representative for size only",
+ "pre_r2_fixture_bytes": 330902,
+ "rows": 142,
+ "schema": "current R2 schema (after remediation)",
+ "soft_limit": 368640
+}

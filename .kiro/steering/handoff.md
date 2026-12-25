@@ -25,7 +25,7 @@ inclusion: always
 - **Visual explanations**: for complex information the user wants a self-contained, visually rich HTML page (see the `*.html` files in the repo root for the style).
 - **Never deploy, commit or push without the user's approval.** Approval can be given once for a named batch of work.
 
-## START HERE: current state (updated 2026-12-24 06:02 UTC)
+## START HERE: current state (updated 2026-12-25, data-quality + protocol collection + Phase 2 local only)
 
 **One paragraph.** Production runs `99ab7fd`, the 2026-12-18 release plus the Finalizer overflow fix, deployed
 2026-12-24 05:43 UTC (`UPDATE_COMPLETE`). The scheduled Finalizer had been crashing since 06:00 UTC on 2026-12-20,
@@ -34,7 +34,76 @@ leaving the site frozen at the 2026-12-19 18:00 UTC output. Root cause: `math.ex
 drop (SN11, SN117, then SN43 as the window slid). The fix uses a numerically stable sigmoid and adds seven
 regression tests. The first post-fix scheduled Finalizer run at **06:00 UTC on 2026-12-24 succeeded**: 143
 rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero Lambda Errors. Post-deploy
-`validate_all_metrics.py` still reports 3 deviations; see the test and verification state below.
+`validate_all_metrics.py` initially reported 3 deviations; those were validator mistakes and are fixed in the
+local working tree (see below).
+
+**Data-quality batch (not committed or deployed, 2026-12-24).** `validate_all_metrics.py` now passes all 5
+reference subnets: it excludes the owner burn neuron from the miner set and reads the price at the snapshot's
+source block. Net TAO flow now uses daily differences of live cumulative `SubnetTaoFlow` (RAO to TAO), not
+alpha-stake history; `SubnetEmaTaoFlow` is frozen at block 8,466,530 and is kept only as historical raw data.
+`taoflow_health` now reads real stake and emission histories. SN62's 12-23 attempt timed out at 30 s and 1022 MB.
+
+**Protocol-collection batch (same local tree, 2026-12-24).** `scripts/protocol_snapshot.py` produced
+`output/protocol-snapshot.json` at block 9,793,581 (specVersion 602, 143 subnets): 60 non-default emission
+weights, 139 gate rows, gate state, credited flow and live `get_block_emission` 0.5 TAO. The Collector now
+collects emission weights, v509 flow/gate info and normalized shares; Processor/Finalizer carry optional fields.
+An independent reviewer wrote 100 new tests, and 478 tests pass. A separate analyst matched 9 subnets to
+Taostats and confirmed the weight split and final_weight x 3600 TAO/day scale. All 60 non-default weights remain
+APR-unvalidated. See `kb/protocol-snapshot.md` and `output/protocol-decision-2026-12-24.md`.
+
+**Phase 2 batch (local only, 2026-12-24, not committed or deployed).** Approved spec
+`.kiro/specs/realized-emission-2026-12/` (revision 3): (R1) local realized-emission study
+helper, `scripts/realized_emission_study.py` and golden replay fixture, no production wiring;
+(R2) Incentive Burn = `MinerBurned[netuid].bits / 2**32` in snapshot, derived and ranking, with
+`owner_incentive_diagnostic` separate and the weight burn slot distinct; the score/order change
+is deliberate and needs product sign-off; (R4) RANKING|LATEST item-size guard (soft 368,640 B,
+hard 409,600 B, trim ladder); (R5) `scripts/validate_taostats.py` plus the offline fixture.
+R3 (realized validator-alpha APR wiring) stays deferred: no payout-map reads in the Collector.
+759 tests pass. The R2.7 real Collector timing gate (SN62 + one normal subnet, under
+30 s / 1024 MB) is still PENDING before deploy; if it fails, do not ship the Collector read.
+
+**Phase 2 review remediation (2026-12-24).** An independent review REJECTED the first
+implementation; these production fixes followed (no tests edited): R1 live uses
+`get_block_runtime_info` (present in bittensor 10.5.0 and in async-substrate-interface 2.0.4
+used by 10.3.2); sampling uses the archive endpoint (HTTP + websocket
+archive.chain.opentensor.ai) to span >=3 epochs on >=2 UTC dates, records the sampling plan,
+and measures the previous epoch block (LastEpochBlock at epoch_block-1) instead of fabricating
+spacing; the overall verdict uses all 60 snapshot non-default subnets, per-subnet sign
+stability and unresolved includes not_eligible. R5 live wires a real JSON-RPC
+`chain_getBlockHash` + block-pinned state re-read, catches page failures as WARN; only
+block-aligned exact shares/structural invariants may FAIL, tolerance comparisons stay WARN
+until calibration. `owner_incentive_diagnostic` is produced by the Collector from the same
+metagraph and carried through derived/ranking. `validate_chain_assumptions.py` no longer
+compares burn across blocks. Missing MinerBurned excludes the netuid from that run's ranking
+(never zero-fills; old payloads with no field keep the legacy default). The test/fixture
+follow-up is in: current-schema ranking fixture 361,574 B (346,238 B without owner diagnostic;
+pre-R2 330,902 B kept as legacy), real SN51 block-9,793,581 realized-emission golden, Taostats
+fixture real 9,794,193 MinerBurned values plus SN120, and live-path regression tests. 759 tests
+pass.
+
+**Phase 2 re-review (2026-12-24): APPROVED WITH CHANGES; three required fixes applied.**
+(1) default live sampling (no --netuids) is now the union of the 60 snapshot non-default
+subnets and the 25 forced watchlist/controls/negative controls = 71 distinct netuids (11 are
+not non-default); a CLI subset still leaves the verdict population at 60. (2) the live sampler
+reads SubnetEmissionEnabled and get_all_emission_gate_info at the sample block: disabled
+-> not_eligible (subnet_emission_enabled_false), missing gate row -> not_eligible
+(gate_row_missing, missing_fields ['gate_row']); unreadable reads stay unknown rather than
+misclassify. (3) the aligned incentive_burn check now uses the provisional 0.05 pp tolerance
+and its mismatch is WARN (never FAIL): the recorded same-block SN1 pair at 9,794,193 differs
+0.000966 pp. Golden replay now uses the recorded 21-key gate_state (38 observation keys, no
+hard-coded 2-key dict). 759 tests pass; R2.7 timing gate and product sign-off still pending.
+
+**W0 progress (2026-12-25).** Plan: `kb/data-readiness-improvement-plan-2026-12-25.md`. The slippage
+Hypothesis flake is fixed by assuming the documented 1e-7 noise floor; 759 tests pass in 30.95s and
+`git diff --check` is clean. A warm local AsyncSubtensor probe of the added protocol round measured SN62
+2.58s and SN1 0.86s (not a CloudWatch gate; the real R2.7 Collector check is still pending). Regenerated
+`output/protocol-snapshot.json` at block 9,798,252, spec 602: 143 subnets, MinerBurned present for all
+143, 60 non-default weights, 3 emission-disabled. Live Taostats validation for the 10 sampled subnets at
+that block gave 102 pass / 20 warn / 2 fail / 23 skip: the two failures are validator_root_share and
+validator_alpha_share for one subnet, off by ~1.46e-6 against the 1e-6 provisional tolerance. Direct
+`python scripts/validate_taostats.py` also needs `PYTHONPATH=.` because its lazy `from scripts import`
+currently fails as a script. The temporary AWS session expired, so deploy and a real CloudWatch gate
+have not run; the current committed state is still 99ab7fd plus these local changes.
 
 ### Environment and access (read this before trying anything on AWS)
 
@@ -65,20 +134,25 @@ rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero 
 
 ### Test and verification state
 
-- **363 tests pass on deployed commit `99ab7fd`** (148 property, 180 unit, 6 integration, 29 CDK), including seven overflow regressions. `pytest tests/ -q`, about 20 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
+- **363 tests passed on deployed commit `99ab7fd`; 759 pass in the local working tree** (159 property, 565 unit, 6 integration, 29 CDK) after the data-quality, protocol-collection and Phase 2 batches. This includes seven overflow regressions, 15 data-quality tests, 100 protocol tests and the Phase 2 realized-emission, MinerBurned, size-guard and Taostats tests. `pytest tests/ -q`, about 16 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
 - `tests/unit/test_golden_chain.py` pins the math to values recorded from the chain and from Taostats
   (SN1, SN64, SN95, fixture `tests/fixtures/chain_golden.json`): emission conservation, root proportion
   (13.48%, 19.35%), validator alpha share, incentive burn (0.522, 1.0, 0), SN1 miner yield 2.30 TAO/day,
   gross APR (67.1, 35.0, 82.4), density.
-- `scripts/validate_chain_assumptions.py` (read-only, public chain, 15 subnets): last run 2026-12-23 gave
-  14/15. SN3 failed with emission total ratio 0.37, validator share 0.60 (expected 0.50), and 23 zero-incentive
-  earners. The script does not call the changed attractiveness-score function; this is the open
-  zero-incentive-earner/data-quality issue. Output `output/chain-assumptions.json`.
+- `scripts/validate_chain_assumptions.py` (read-only, public chain, 15 subnets): last run 2026-12-24 gave
+  **15/15 hard checks**. It now uses emission weights for the nominal total and treats validator-share as a
+  note when unused miner budget is routed to alpha validators. Unexplained zero-incentive earners remain
+  notes (SN44, SN51, SN75, SN107). Output `output/chain-assumptions.json`.
 - `scripts/validate_all_metrics.py` compares LIVE output with values re-derived from raw chain storage (no call
-  into `MetricsEngine`). The run at 2026-12-24 06:01 UTC, after the fresh Finalizer output, reported 3
-  deviations: SN1 `net_tao_yield` 40.6%, SN11 `alpha_price` 9.1% and SN64 `alpha_price` 2.2%. Those snapshots
-  were about 10 hours old and SN1 has only 3 earning miners, so snapshot age and epoch noise are the first
-  things to check. The script does not call `compute_attractiveness_score`; this is unrelated to the sigmoid fix.
+  into `MetricsEngine`). The corrected gate passes all 5 reference subnets. It now excludes the owner burn
+  neuron from the miner set (SN1's old 40.6% yield error) and reads alpha price at the snapshot's source
+  block (SN11's 9.1% and SN64's 2.2% age errors). It also accepts the snapshot price from the archived
+  block's `SwapRuntimeApi_current_alpha_price`. The script does not call `compute_attractiveness_score`.
+- `scripts/protocol_snapshot.py` (public RPC, no AWS): captures block, specVersion, gate state, 143
+  emission-weight vectors, 139 emission-gate rows and v509 credited-flow records. Snapshot: block 9,793,581,
+  spec 602, sha256 `a2db912e...`, gate off for flow, on for price, block emission 0.5 TAO. Independent Taostats
+  validation for 9 subnets matched the full-precision shares and the F x 3600 TAO/day scale; evidence in
+  `output/protocol-external-validation-2026-12-24.json` and the decision memo `output/protocol-decision-2026-12-24.md`.
 - `scripts/verify_deploy.sh`: runs the collector for chosen subnets, waits for the Processor, checks derived values.
 
 ### Resolved incident: Finalizer OverflowError (diagnosed 2026-12-23, fixed 2026-12-24)
@@ -98,8 +172,9 @@ rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero 
 - Fix: evaluate the sigmoid in two sign branches so the `exp` argument is non-positive; seven regression
   tests in `tests/properties/test_ranking.py`; regenerated `kb/metrics-reference.md`. Committed as `99ab7fd`
   and deployed 2026-12-24 05:43 UTC. The first scheduled run at 06:00 UTC succeeded.
-- Follow-up, not part of this crash fix: the 30-day EMA seeded from only 8 days is still biased. Defect 2
-  proposes using `SubnetEmaTaoFlow` instead.
+- Follow-up fixed in the 2026-12-24 local batch: the 30-day flow EMA now uses daily differences of the
+  cumulative `SubnetTaoFlow` counter across up to 30 raw snapshots. `SubnetEmaTaoFlow` is frozen since
+  runtime v421 and is not a current signal; see the protocol research note.
 
 ### Cost and safety bounds (all in code, do not loosen without review)
 
@@ -122,7 +197,7 @@ rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero 
 - June 2026 cost spike ($57) was CloudFront invalidations (37,445 paths) from the old per-subnet Finalizer runs,
   not Lambda. Now one `/*` invalidation per Finalizer run, 2 runs a day.
 
-### Operational traps (found by reading the code, not yet fixed)
+### Operational traps (remaining; resolved items noted)
 
 1. **The Finalizer cap is 2 per day and two schedules use both slots (06:00 and 18:00 UTC).** A manual Finalizer
    invocation spends a slot and makes the next scheduled run return `budget_exhausted`. Do not run it by hand
@@ -135,9 +210,8 @@ rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero 
    2026-12-18: total emission was 0.72 to 1.11 of nominal (0.82 x 7200 alpha a day) across 15 subnets
    (SN3 0.88, SN51 1.11, SN136 0.90). Yield and APR therefore carry 10% to 25% noise per snapshot.
    Validators always hold 50% of it, so ratios are stable and absolute TAO values are not.
-4. **`taoflow_health` is a stub.** The Processor calls `compute_taoflow_health([], [])`, so every subnet is
-   HEALTHY and the `taoflow_status` on the site carries no information. The stake and emission histories
-   it needs are stored in DynamoDB (`get_stake_history`, `store_daily_emission`) but not read here.
+4. **RESOLVED in the local 2026-12-24 batch: `taoflow_health` was a stub.** The Processor now passes the
+   latest eight days of stake and emission history from DynamoDB. It becomes live after the next deployment.
 5. **`scripts/strategy.py` has a hard 50% APY floor** from the old formula. With the corrected net APR most subnets
    sit at 25% to 65%, so the floor now excludes most of them. Strategizer scoring tiers (20/100/300%) still fit.
    Recalibrate before Stage 3 work.
@@ -153,31 +227,49 @@ rankings, conformance `all_passed`, site generated 06:00:52 UTC, alarm OK, zero 
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **SN5 and SN123 stopped updating about 45 hours before 2026-12-18 16:30 UTC** | Cause unknown. Needs `AWS_PROFILE=tao bash scripts/aws_log_audit.sh` (existing `output/aws-log-audit.md` is from 2026-12-13). Leading hypothesis: repeated collector failures plus the 26 h cooldown (trap 6). Check their schedules (`tao-subnet-5`, `tao-subnet-123`) and `collection_attempt_at` cooldown. SN133 was at 29 h. |
-| 2 | Flow signal measures alpha-stake compounding, not TAO flow | `Net TAO Flow` uses the sum of validators' alpha stake day over day, saturating sigmoid at 500. The chain's `SubnetEmaTaoFlow` is already collected (`raw/chain-data`, key `subnet_ema_tao_flow`) and should replace it. |
-| 3 | Zero-incentive earners | SN44 has 13 neurons earning half its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74, SN107: 1). They are not counted as miners or validators. What they are is unexplained; probably also the "extra 7.3% emission" seen on SN44 on 2026-12-15. |
-| 4 | Validation gate price tolerance (2%) ignores data age | Data can be a day old, prices move. Compare to the price at snapshot time or widen with age. `deploy.sh --skip-validation` is the workaround. |
-| 5 | Researcher runs about 126 times a day against about 20 expected | Cost impact is negligible (about 59 GB-s a month); cause not understood. Cap is 200. |
-| 6 | Market Observer history should be verified after the deploy | It had written no history in production because of the same scale_info bug. Check `HISTORY#` items and that `price_trend_7d` is non-zero. |
-| 7 | Small SN136-type subnets show APR above 100% | SN136 net APR 150% with 90% root share on a tiny alpha stake. Correct per formula, but not investable at size. Consider a minimum validator-alpha-stake or liquidity filter in the staking rankings. |
-| 8 | Housekeeping | 56 old ECR images; activate the `Project` cost allocation tag in Billing if tag-filtered budgets are wanted; `Stage 3 STRATEGIZE` not started. |
+| 0 | **Non-default-weight APR is not validated; R3 realized-emission wiring is DEFERRED; R2.7 timing gate pending** | R2 now makes Incentive Burn = `MinerBurned[netuid].bits / 2**32` (was the wrong owner-I value: SN44 owner I 1.0 vs MinerBurned 0; SN120 0 vs 0.0008129); `owner_incentive_diagnostic` is a separate diagnostic and the weight burn slot is distinct. The snapshot script/schema has the MinerBurned read at its pinned block (the existing output/protocol-snapshot.json predates it; regenerate). `actual_shares` is still weight-derived, not realized; scoring still uses the pre-v481 `(1 - root_proportion)` path until the R3 gate. The R1 local study exists (no production path). Before deploy, the R2.7 real Collector timing gate (SN62 + normal subnet, under 30 s / 1024 MB) and product sign-off on the score/order change are still needed; if timing fails, ship protocol_snapshot only. See `.kiro/specs/realized-emission-2026-12/` and `output/protocol-decision-2026-12-24.md`. |
+| 1 | **SN62 stale; collector attempt timed out** | Last processed 2026-12-22 19:49 UTC. The 12-23 19:47:02 UTC attempt hit the 30 s timeout at 1022 MB / 1024 MB. `collection_attempt_at` is set, so Discovery's 26 h cooldown makes it eligible around 21:47 UTC on 12-24; no schedule exists meanwhile. Check whether the retry succeeds; 30 s may be too tight for this subnet. |
+| 2 | Zero-incentive earners | SN44 has 13 neurons earning half its emission with incentive 0 and dividends 0 (SN51: 29, SN75: 74, SN107: 1). They are not counted as miners or validators. What they are is unexplained; probably also the "extra 7.3% emission" seen on SN44 on 2026-12-15. |
+| 3 | Researcher runs about 126 times a day against about 20 expected | Cost impact is negligible (about 59 GB-s a month); cause not understood. Cap is 200. |
+| 4 | Market Observer history should be verified after the deploy | It had written no history in production because of the same scale_info bug. Check `HISTORY#` items. The latest rankings have `price_trend_7d` non-zero for 142/143 rows. |
+| 5 | Small SN136-type subnets show APR above 100% | SN136 net APR 150% with 90% root share on a tiny alpha stake. Correct per formula, but not investable at size. Consider a minimum validator-alpha-stake or liquidity filter in the staking rankings. |
+| 6 | Housekeeping | 56 old ECR images; activate the `Project` cost allocation tag in Billing if tag-filtered budgets are wanted; `Stage 3 STRATEGIZE` not started. |
+
+SN5 and SN123 were stale on 2026-12-18 but are no longer over the 26-hour freshness line in the 2026-12-24 06:00 metadata; only SN62 is.
 
 ### Next actions for the next agent (in order)
 
 0. **DONE 2026-12-24:** `99ab7fd` is deployed. The 06:00 UTC Finalizer run succeeded (143 rankings,
    conformance `all_passed`, fresh site at 06:00:52 UTC), so the overflow incident is closed.
-1. **Investigate the three post-deploy validation deviations.** `validate_all_metrics.py` reported SN1
-   `net_tao_yield` 40.6%, SN11 `alpha_price` 9.1%, SN64 `alpha_price` 2.2%. Snapshots were about 10 h old and
-   SN1 has 3 earning miners; check snapshot-age price and epoch emission noise before treating these as defects.
-2. Ask the user to run `scripts/aws_log_audit.sh` and diagnose SN5 and SN123 (defect 1).
-3. Decide with the user: Finalizer cap 2 to 3 (trap 1), `taoflow_health` real inputs (trap 4), 7-day emission
-   averaging (trap 3), `SubnetEmaTaoFlow` for the flow signal (defect 2).
-4. Recalibrate `scripts/strategy.py` and the Strategizer to the corrected APR scale, then Stage 3.
-
+1. **Get approval, then commit, push and deploy the local data-quality + protocol-collection batch.**
+   478 tests pass, `validate_all_metrics.py` passes 5/5, and `validate_chain_assumptions.py` is 15/15.
+   After deploy, verify one Finalizer run and monitor ranking payload size (~335.5 KB compact vs 409.6 KB limit).
+2. **Ship Phase 2 after its gates.** R2 (MinerBurned Incentive Burn), R4 (item-size guard) and the local
+   R1/R5 scripts are implemented with 759 tests passing. Before any deploy: get product sign-off for the
+   deliberate incentive_burn score/order change (only incentive_burn changed the score), run the R2.7 real
+   Collector timing gate for SN62 plus one normal subnet (CloudWatch duration/max memory, under the unchanged
+   30 s / 1024 MB with margin) and record it; if that gate fails, ship protocol_snapshot only (no scoring
+   change). Run the live read-only checks from the spec: `scripts/realized_emission_study.py`,
+   `scripts/validate_taostats.py`, `scripts/validate_chain_assumptions.py`. R3 (realized validator-alpha
+   APR wiring) stays deferred: no Collector payout-map reads and no compute_alpha_apr caller change.
+3. **Do not trust non-default-weight APR yet.** The R1 study is local only and `actual_shares` is still
+   weight-derived. Only after R3's timing/data/formula gate (rev 3 Appendix A) may a validated realized
+   validator-alpha share be wired into `compute_alpha_apr`; never pass the weight-only
+   `validator_alpha_share_of_slot`. Always assert gate_state each snapshot: if flow_gate_enabled flips
+   true, stop reranking.
+4. **Use `output/protocol-decision-2026-12-24.md` for screening, not yield ranking.** Its core watchlist
+   is 25 subnets (top 10: 51, 64, 4, 8, 53, 9, 110, 107, 28, 75); the conditional 18 and reject list are there.
+5. **Check SN62** after its 26-hour cooldown expires (~21:47 UTC on 2026-12-24); if it times out again,
+   consider raising the collector timeout (must re-run the CDK cost-ceiling test) or investigate the metagraph fetch.
+6. **Decide with the user:** Finalizer cap 2 to 3 (trap 1), 7-day emission averaging (trap 3), upgrade the
+   pinned SDK to 11.x, automate the Taostats validation, and accept the 4,290 S3 GETs/run flow-EMA cost.
+7. Recalibrate `scripts/strategy.py` and the Strategizer to the corrected APR scale, then Stage 3.
 ## What the numbers mean (metric semantics, as deployed)
 
 Each is a pure function in `lambda/src/processor/metrics.py` (docstrings carry the formula, status and validation).
 The generated reference is `kb/metrics-reference.md` (`python scripts/generate_metrics_reference.py`).
+
+**Protocol caveat (2026-12-24):** The bullets below describe the scoring logic deployed on 2026-12-24. v440-v602 changed emission allocation: the price gate and maturity lambda are live, flow gate is off, and 60/143 subnets have non-default per-subnet emission weights. The new snapshot collects the actual weights, but realized validator emission is not the weight ratio (unused miner budget is routed to alpha validators). Do not trust non-default-weight APR until the realized-split study is done. See `kb/protocol-snapshot.md`, `output/protocol-decision-2026-12-24.md`.
 
 - **Emission**: the metagraph `E` is alpha per tempo. Daily alpha = `E x 7200 / tempo`. Nominal subnet total is
   0.82 x 7200 alpha a day (18% goes to the owner and is not in the metagraph). Of that, validators (D > 0) get 50%
@@ -189,16 +281,21 @@ The generated reference is `kb/metrics-reference.md` (`python scripts/generate_m
   `gross = (1 - root_proportion) x validator_emission_per_day / alpha_staked_on_validators x 365 x 100`,
   `net = gross x (1 - average delegate take)`. Simple APR, no compounding, alpha-denominated (no price change).
   The field name `real_apy_percent` is kept for consumers; it is the net figure.
-- **Incentive burn** (`compute_incentive_burn`, rankings field `incentive_burn`): the incentive held by the neuron
-  whose hotkey equals `SubnetOwnerHotkey`. The chain burns it. Taostats calls it "Incentive Burn" (SN1 52%, SN95 100%).
-  That neuron is excluded from miners (`real_miners`) for yield, reward model and density.
+- **Incentive burn** (rankings field `incentive_burn`): `MinerBurned[netuid].bits / 2**32` (U96F32 at
+  the snapshot block) since R2 on 2026-12-24. The old owner-hotkey neuron incentive is wrong and is kept
+  only as `owner_incentive_diagnostic` (`compute_owner_incentive_diagnostic`); the weight burn slot
+  `emission_weights.shares.burn` is a third, distinct quantity. `incentive_burn` feeds the attractiveness
+  score penalty; `is_burning` does not. The burn neuron is still excluded from miners (`real_miners`) for
+  yield, reward model and density.
 - **Net TAO yield** (`compute_roi_estimates`): average daily alpha of EARNING miners (incentive > 0, dividends == 0,
   emission > 0, burn neuron excluded) x alpha price. On winner-take-all subnets the average overstates what a new
   miner earns; read it with `reward_model` and `earning_miners_count`.
 - **Competitive density**: earning miners (same set as yield) divided by max UIDs.
 - **Attractiveness score**: risk-adjusted yield. Multiplied by `1 - max(self_mining_risk, incentive_burn)`.
 - **Reward model**: classified from earning miners only (1 or 2 earners is WINNER_TAKES_ALL, none is UNKNOWN).
-- **Net flow EMA**: see defect 2. **Taoflow health**: see trap 4.
+- **Net flow EMA**: daily differences of the live cumulative `SubnetTaoFlow` counter (RAO to TAO), with a
+  30-day half-life; the ranking field is `net_tao_flow_ema`. `SubnetEmaTaoFlow` is frozen historical data.
+  **Taoflow health** now reads the latest eight days of stake and emission history.
 
 ## What happened, in order (2026-12-12 to 2026-12-18)
 
@@ -229,6 +326,7 @@ Earlier history: `kb/session-history.md`. Architecture decisions: `kb/architectu
 3. `AGENTS.md` (short rules), `README.md` (overview), `OPERATIONS.md` (commands and runbooks).
 4. `.kiro/steering/coding-standards.md` (always follow), `.kiro/specs/` (original design; partly historical).
 5. `kb/` (research and decisions). `kb/archive/` is historical.
+6. `kb/bittensor-protocol-changes-2026-12-24.md` (v440-v602 research), `kb/protocol-snapshot.md` (snapshot schema), `output/protocol-decision-2026-12-24.md` (Taostats validation and screening result).
 
 ## Pipeline Data Flow
 
@@ -291,8 +389,9 @@ The Processor no longer invokes the Finalizer (older docs say it does; they are 
 - Registration cost and pool values are in RAO; divide by 1e9. `get_subnet_price()` returns a Balance; use `float()`.
 - `mg.S` is total effective weight (alpha plus root-weighted TAO). `mg.AS` is alpha stake; sum of `AS` over
   validators with `D > 0` is the APR denominator. `mg.TS` is documented as the root TAO portion and reads 0 on the neurons checked.
-- `SubnetOwnerHotkey` is a plain SS58 string; its metagraph neuron carries the burned incentive. On SN44 that neuron
-  has incentive 1.0 and emission 0.
+- `SubnetOwnerHotkey` is a plain SS58 string; its metagraph neuron's incentive is only the separate
+  `owner_incentive_diagnostic` since R2 (never Incentive Burn). On SN44 that neuron has incentive 1.0 and
+  emission 0, while MinerBurned is 0.
 - `TaoWeight` is a u64 fraction (divide by 18446744073709551615). `SubnetTAO(0)` is root TAO.
 - Taostats "Vali/Alpha" = `(1 - root_proportion) x 41%`; "Vali/Root" = `root_proportion x 41%`.
 - The Finney endpoint sometimes hangs; circuit breaker and per-operation timeouts handle it.
@@ -314,7 +413,8 @@ The Processor no longer invokes the Finalizer (older docs say it does; they are 
    audit concluded to drop it. The 2026-12-18 Taostats comparison shows root proportion must be applied;
    the audit note is superseded.
 9. **Owner-coldkey emission share as the "owner" risk**: overstates when the owner also runs real miners, and
-   misses the real mechanism. The chain-level signal is the owner-hotkey neuron's incentive (burn).
+   misses the real mechanism. The chain-level signal is MinerBurned[netuid].bits / 2**32 (R2); the
+   owner-hotkey neuron's incentive was the wrong pre-R2 definition (SN44 I=1 but MinerBurned=0).
 10. **Reserved concurrency alone as a cost cap**: limits parallelism, not daily work. Use the invocation budget.
 11. **Moving data to Glacier or DynamoDB provisioned capacity** to save cents: min-duration and object overhead fees,
     throttle risk. Rejected.
@@ -369,7 +469,7 @@ scripts/                       # deploy.sh, verify_deploy.sh, validate_*.py, aws
 
 ```bash
 /opt/homebrew/bin/python3.12 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest tests/ -q                      # 363 tests locally
+pytest tests/ -q                      # 759 tests locally
 pytest tests/unit/test_golden_chain.py -v   # the arbiter for the math
 python scripts/validate_chain_assumptions.py
 python scripts/validate_all_metrics.py

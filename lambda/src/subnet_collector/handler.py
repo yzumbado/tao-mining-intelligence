@@ -13,6 +13,7 @@ Cost guardrails:
 """
 
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -22,7 +23,18 @@ from typing import Any, Optional
 import boto3
 from bittensor import AsyncSubtensor
 
-from src.chain_values import root_proportion as compute_root_proportion, to_int
+from src.chain_values import (
+    decode_credited_flow,
+    decode_ema_tao_flow,
+    decode_emission_gate_info,
+    decode_emission_weights,
+    decode_emission_weights_v2,
+    decode_flow_params,
+    decode_miner_burned,
+    decode_u64f64,
+    root_proportion as compute_root_proportion,
+    to_int,
+)
 from src.config import PipelineConfig, get_config
 from src.execution_budget import acquire_invocation_budget, budget_exhausted
 from src.instrumentation import set_trace_id, instrument
@@ -152,6 +164,30 @@ async def _collect_metagraph(sub, netuid: int, date: str) -> Optional[dict]:
             else:
                 neuron["delegate_take"] = None
 
+        # Owner-incentive diagnostic from the SAME metagraph (R2). This is the
+        # owner hotkey neuron's incentive only; it is NOT Incentive Burn
+        # (MinerBurned) and is never a score input.
+        owner_hotkey = getattr(mg, "owner_hotkey", None)
+        owner_diag = {
+            "incentive": None,
+            "owner_uid": None,
+            "owner_hotkey": owner_hotkey,
+            "source_block_number": int(mg.block),
+            "status": "missing",
+        }
+        if owner_hotkey:
+            for neuron in neurons:
+                if neuron["hotkey"] == owner_hotkey:
+                    share = min(1.0, max(0.0, float(neuron["incentive"])))
+                    owner_diag = {
+                        "incentive": share,
+                        "owner_uid": int(neuron["uid"]),
+                        "owner_hotkey": owner_hotkey,
+                        "source_block_number": int(mg.block),
+                        "status": "measured",
+                    }
+                    break
+
         snapshot = {
             "metadata": {
                 "netuid": netuid,
@@ -162,6 +198,7 @@ async def _collect_metagraph(sub, netuid: int, date: str) -> Optional[dict]:
                 "num_uids": int(mg.num_uids),
                 "max_uids": int(mg.max_uids),
                 "blocks_since_last_step": int(mg.blocks_since_last_step),
+                "owner_incentive_diagnostic": owner_diag,
             },
             "data": {"neurons": neurons},
         }
@@ -298,14 +335,14 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
         protocol_flow = await sub.substrate.query(
             module="SubtensorModule", storage_function="SubnetProtocolFlow", params=[netuid])
 
-        # Parse SubnetEmaTaoFlow (returns tuple: (block, {bits: I128}))
-        ema_flow_val = 0
-        if isinstance(ema_flow, tuple) and len(ema_flow) >= 2:
-            bits = ema_flow[1]
-            if isinstance(bits, dict):
-                ema_flow_val = bits.get("bits", 0)
-            else:
-                ema_flow_val = to_int(bits) if bits else 0
+        # SubnetEmaTaoFlow is a scale_info wrapper around (block, {bits: i128}).
+        # Its writer is dead code since runtime v421; store it as frozen
+        # historical context only. Never use it as the current flow signal.
+        ema_flow_last_block, ema_flow_val = decode_ema_tao_flow(ema_flow)
+
+        block_emission_storage_tao = (
+            to_int(block_emission) / 1e9 if block_emission else 0
+        )
 
         data = {
             "metadata": {"netuid": netuid, "cycle_id": date,
@@ -314,6 +351,7 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
                 "netuid": netuid,
                 # RED
                 "subnet_ema_tao_flow": ema_flow_val,
+                "subnet_ema_tao_flow_last_block": ema_flow_last_block,
                 "subnet_tao_flow": to_int(tao_flow) if tao_flow else 0,
                 "subnet_volume": to_int(volume) / 1e9 if volume else 0,
                 "registrations_this_interval": to_int(regs) if regs else 0,
@@ -321,7 +359,10 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
                 "subnet_owner_hotkey": str(getattr(owner_hotkey, "value", owner_hotkey) or ""),
                 "tao_in_emission_per_block": to_int(tao_in_emission) / 1e9 if tao_in_emission else 0,
                 "alpha_out_emission_per_block": to_int(alpha_out_emission) / 1e9 if alpha_out_emission else 0,
-                "block_emission_tao": to_int(block_emission) / 1e9 if block_emission else 0,
+                # Replaced with the runtime get_block_emission value below when
+                # the v602 runtime API is available. The old storage item is
+                # kept separately because it is stale (1.0 vs 0.5 TAO/block).
+                "block_emission_tao": block_emission_storage_tao,
                 "total_network_stake": to_int(total_stake) / 1e9 if total_stake else 0,
                 "subnet_owner_cut_pct": to_int(owner_cut) / 65535 if owner_cut else 0,
                 # YELLOW per-subnet
@@ -331,9 +372,243 @@ async def _collect_subnet_chain_data(sub, netuid: int, date: str) -> None:
                 "subnet_protocol_flow": to_int(protocol_flow) if protocol_flow else 0,
             },
         }
+
+        try:
+            protocol = await _collect_protocol_fields(sub, netuid)
+        except Exception as e:
+            # New fields are optional: never lose the legacy chain-data
+            # snapshot because a v509 runtime API changed shape.
+            logger.warning(f"Protocol field collection failed for netuid={netuid}: {e}")
+            protocol = {}
+        data["data"].update(protocol)
+        data["data"]["block_emission_storage_tao"] = block_emission_storage_tao
+        gate_state = data["data"].get("gate_state")
+        if isinstance(gate_state, dict):
+            gate_state["block_emission_storage_tao"] = block_emission_storage_tao
+            runtime = gate_state.get("block_emission_tao")
+            if runtime is not None:
+                gate_state["block_emission_storage_stale"] = abs(
+                    runtime - block_emission_storage_tao
+                ) > 1e-9
         _storage.store_snapshot(_storage.get_date_path("raw/chain-data", date, netuid), data)
     except Exception as e:
         logger.warning(f"Chain data collection failed for netuid={netuid}: {e}")
+
+
+_STORAGE_QUERY_FAILED = object()
+
+
+async def _query_subtensor(sub, storage_function: str, params: list) -> Any:
+    """Read one SubtensorModule storage item, returning None when absent."""
+    try:
+        return await sub.substrate.query(
+            module="SubtensorModule", storage_function=storage_function, params=params
+        )
+    except Exception as e:
+        logger.warning(f"Storage query {storage_function} failed: {e}")
+        # Distinct from a successful read returning None (an absent key), which
+        # matters for SubnetEmissionEnabled: absent means the DefaultTrue value.
+        return _STORAGE_QUERY_FAILED
+
+
+async def _runtime_call(sub, method: str, params: Optional[list] = None) -> Any:
+    """Call a v509 SubnetInfoRuntimeApi method, or return None if unavailable.
+
+    Some runtime APIs are newer than the SDK's decoded metadata. A missing
+    method or a decoding failure must not fail the rest of the collection; the
+    affected fields are simply left out of the snapshot (deployment
+    transition).
+    """
+    runtime_call = getattr(sub.substrate, "runtime_call", None)
+    if runtime_call is None:
+        return None
+    try:
+        result = runtime_call("SubnetInfoRuntimeApi", method, params or [])
+        return await result if inspect.isawaitable(result) else result
+    except Exception as e:
+        logger.warning(f"Runtime API SubnetInfoRuntimeApi.{method} failed: {e}")
+        return None
+
+
+
+
+def _accepts_block_hash(fn) -> bool:
+    """True when a query callable accepts a block_hash keyword."""
+    try:
+        parameters = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    if "block_hash" in parameters:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+
+
+async def _collect_miner_burned(sub, netuid: int) -> dict:
+    """Read MinerBurned[netuid] at the current protocol block (R2).
+
+    Runs inside the existing _collect_protocol_fields asyncio.gather round.
+    Resolves the current block hash with get_block_hash(block_number) and
+    pins the MinerBurned read to that hash. protocol_block_number is THIS
+    protocol round's block, not the metagraph snapshot block. A missing value
+    is status missing (never zero).
+    """
+    substrate = getattr(sub, "substrate", None)
+    block_number = None
+    block_hash = None
+    # AsyncSubtensor.block is an async property (accessing it would create an
+    # unawaited coroutine); only use a plain int instance attribute.
+    if not isinstance(getattr(type(sub), "block", None), property):
+        candidate_block = getattr(sub, "block", None)
+        if isinstance(candidate_block, int):
+            block_number = candidate_block
+    if block_number is None:
+        getter = getattr(substrate, "get_block_number", None)
+        if getter is None:
+            getter = getattr(sub, "get_current_block", None)
+        if getter is not None:
+            try:
+                value = getter()
+                block_number = int(await value if inspect.isawaitable(value) else value)
+            except Exception:
+                block_number = None
+    if block_number is not None:
+        hash_getter = getattr(substrate, "get_block_hash", None)
+        if hash_getter is None:
+            hash_getter = getattr(sub, "get_block_hash", None)
+        if hash_getter is not None:
+            try:
+                value = hash_getter(block_number)
+                block_hash = await value if inspect.isawaitable(value) else value
+            except Exception:
+                block_hash = None
+
+    decoded = None
+    if block_hash is not None and substrate is not None:
+        query = getattr(substrate, "query", None)
+        if query is not None:
+            try:
+                if _accepts_block_hash(query):
+                    raw = query(
+                        module="SubtensorModule", storage_function="MinerBurned",
+                        params=[netuid], block_hash=block_hash)
+                else:
+                    raw = query(
+                        module="SubtensorModule", storage_function="MinerBurned",
+                        params=[netuid])
+                value = await raw if inspect.isawaitable(raw) else raw
+                decoded = decode_miner_burned(value)
+            except Exception as exc:
+                logger.warning(f"MinerBurned read failed for netuid={netuid}: {exc}")
+                decoded = None
+
+    out: dict = {}
+    if block_number is not None:
+        out["protocol_block_number"] = block_number
+    if block_hash is not None:
+        out["protocol_block_hash"] = block_hash
+    if decoded is None:
+        out["incentive_burn"] = {
+            "burn_share": None, "bits": None,
+            "source_block_number": block_number, "status": "missing",
+        }
+    else:
+        bits, share = decoded
+        out["incentive_burn"] = {
+            "burn_share": round(share, 4), "bits": bits,
+            "source_block_number": block_number, "status": "measured",
+        }
+    return out
+
+
+async def _collect_protocol_fields(sub, netuid: int) -> dict:
+    """Collect v481 emission weights and v509 flow/gate state in one round.
+
+    Uses the all-subnet batch runtime APIs (get_all_credited_flow,
+    get_all_emission_gate_info, get_flow_params) and filters to this netuid,
+    so each Collector invocation adds a single concurrent round rather than a
+    large sequential query list. Every field is optional: pre-v509 runtimes or
+    an SDK that cannot decode a new API leave the field absent.
+    """
+    results = await asyncio.gather(
+        _query_subtensor(sub, "SubnetEmissionWeights", [netuid]),
+        _query_subtensor(sub, "SubnetEmissionEnabled", [netuid]),
+        _query_subtensor(sub, "EmissionGateBar", []),
+        _runtime_call(sub, "get_subnet_emission_weights_v2", [netuid]),
+        _runtime_call(sub, "get_all_credited_flow"),
+        _runtime_call(sub, "get_all_emission_gate_info"),
+        _runtime_call(sub, "get_flow_params"),
+        _runtime_call(sub, "get_block_emission"),
+        _collect_miner_burned(sub, netuid),
+        return_exceptions=True,
+    )
+    (weights_raw, enabled_raw, gate_bar_raw, weights_info, flow_rows,
+     gate_rows, flow_params_raw, block_emission_raw,
+     miner_burned_raw) = results
+    if weights_raw is _STORAGE_QUERY_FAILED:
+        weights_raw = None
+    if gate_bar_raw is _STORAGE_QUERY_FAILED:
+        gate_bar_raw = None
+
+    out: dict = {}
+
+    weights = decode_emission_weights_v2(weights_info)
+    if weights is None:
+        weights = decode_emission_weights(weights_raw)
+    if weights is not None:
+        out["emission_weights"] = weights
+
+    if enabled_raw is _STORAGE_QUERY_FAILED:
+        # A failed read is unknown; do not overwrite it with the default.
+        pass
+    elif enabled_raw is None:
+        # SubnetEmissionEnabled is a ValueQuery with DefaultTrue.
+        out["subnet_emission_enabled"] = True
+    else:
+        inner = getattr(enabled_raw, "value", enabled_raw)
+        out["subnet_emission_enabled"] = bool(inner)
+
+    if flow_rows is not None:
+        for row in flow_rows:
+            if to_int(row[0]) == netuid:
+                out["credited_flow"] = decode_credited_flow(row)
+                break
+
+    if gate_rows is not None:
+        for row in gate_rows:
+            if to_int(row.get("netuid", -1)) == netuid:
+                out["emission_gate_info"] = decode_emission_gate_info(row)
+                break
+
+    gate_state = decode_flow_params(flow_params_raw) if flow_params_raw is not None else None
+    gate_bar = decode_u64f64(gate_bar_raw) if gate_bar_raw is not None else None
+    if gate_state is not None:
+        if gate_bar is not None:
+            gate_state["emission_gate_bar"] = gate_bar
+        out["gate_state"] = gate_state
+    if gate_bar is not None:
+        out["emission_gate_bar"] = gate_bar
+    if block_emission_raw is not None:
+        runtime_emission = to_int(block_emission_raw) / 1e9
+        out["block_emission_tao"] = runtime_emission
+        if gate_state is not None:
+            gate_state["block_emission_tao"] = runtime_emission
+
+    if isinstance(miner_burned_raw, dict):
+        if miner_burned_raw.get("protocol_block_number") is not None:
+            out["protocol_block_number"] = miner_burned_raw["protocol_block_number"]
+        if miner_burned_raw.get("protocol_block_hash") is not None:
+            out["protocol_block_hash"] = miner_burned_raw["protocol_block_hash"]
+        out["incentive_burn"] = miner_burned_raw.get("incentive_burn") or {
+            "burn_share": None, "bits": None,
+            "source_block_number": None, "status": "missing",
+        }
+    else:
+        out["incentive_burn"] = {
+            "burn_share": None, "bits": None,
+            "source_block_number": None, "status": "missing",
+        }
+
+    return out
 
 
 def _mark_collected(netuid: int, date: str) -> None:

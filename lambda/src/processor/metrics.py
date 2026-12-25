@@ -598,10 +598,10 @@ class MetricsEngine:
             name: Taoflow Health
             status: NEEDS_VALIDATION
             hypothesis: |
-                Under Bittensor's Taoflow model, subnets compete for stake. When stakers
-                leave (negative flow), emission share decreases, causing more stakers to
-                leave → death spiral. 3+ consecutive negative days = warning. 7+ days with
-                >25% emission decline = critical.
+                Persistent stake outflow alongside falling emissions can flag a
+                destabilizing feedback loop: 3+ consecutive negative days = warning;
+                7+ days with >25% emission decline = critical. This is a risk heuristic,
+                not the current emission rule (v440 uses a price gate; v509 flow gate off).
             formula: |
                 daily_flows = [stake[i] - stake[i-1] for each day]
                 consecutive_negative = count from most recent backward
@@ -613,13 +613,17 @@ class MetricsEngine:
             usefulness_risk: Detect declining subnets early → exit before the crowd
             output_range: "Enum {HEALTHY, DECLINING, DEATH_SPIRAL_RISK}"
             known_issues: |
-                - CURRENTLY DORMANT — always returns HEALTHY because we don't accumulate stake history yet
-                - Needs 7+ days of history before becoming meaningful
-                - Passes empty lists ([], []) in production
+                - Reads the latest 8 daily stake and emission histories (wired 2026-12-24).
+                - Needs at least 2 stake points; with fewer it returns HEALTHY with 0 flow.
+                  DEATH_SPIRAL_RISK also needs 8 emission points; otherwise the status
+                  falls back to DECLINING/HEALTHY from consecutive negative flows.
+                  Net-flow values are in the input units (stake history is alpha, not TAO).
+                - The old Taoflow causal premise is no longer the emission rule: v440
+                  uses a price gate, and the v509 flow gate is currently off.
             assumptions: |
-                - Is 3 days the right threshold for DECLINING?
+                - Is 3 days the right threshold for DECLINING under v440-v602?
                 - Is 25% emission decline the right threshold for DEATH_SPIRAL?
-                - To activate: accumulate daily total_validator_stake and total_emission per subnet
+                - Does validator alpha-stake history capture the intended current flow signal?
 
         Rules:
         - "healthy": fewer than 3 consecutive negative staking flow days
@@ -1213,6 +1217,7 @@ class MetricsEngine:
         alpha_staked_validators: float,
         root_proportion: float,
         avg_delegate_take: float = 0.18,
+        validator_alpha_share: Optional[float] = None,
     ) -> dict:
         """Compute the alpha staking APR a delegator earns on validators.
 
@@ -1222,9 +1227,17 @@ class MetricsEngine:
             hypothesis: |
                 Validators receive about 41% of subnet emission as dividends. Root
                 (TAO) stakers take root_proportion of those dividends; alpha stakers
-                share the remainder pro rata to alpha staked on validators.
+                share the remainder pro rata to alpha staked on validators. Since
+                runtime v481 a subnet has its own [burn, recycle, owner, validator,
+                miner] weights and root is paid min(validator slot, baseline) off
+                the top of the validator slot, so the default-slot root_proportion
+                shortcut is only valid for the default vector. The weight vector
+                alone still does not give the realized split: unused miner budget
+                is routed to local alpha validators in distribute_emission.
             formula: |
-                alpha_dividends_daily = validator_emission_daily x (1 - root_proportion)
+                alpha_share = validator_alpha_share if supplied
+                              else 1 - root_proportion
+                alpha_dividends_daily = validator_emission_daily x alpha_share
                 gross = alpha_dividends_daily / alpha_staked_validators x 365 x 100
                 net = gross x (1 - avg_delegate_take)
             output_range: "[0.0, ~300%) typical 20% to 90%"
@@ -1232,17 +1245,37 @@ class MetricsEngine:
                 - Extrapolates one day to a year; compounding not included
                 - Alpha-denominated: alpha price changes against TAO are not included
                 - avg_delegate_take is an average; real take depends on the validator chosen
+                - With non-default emission weights, (1 - root_proportion) is no longer
+                  the alpha validator share: root is paid min(V, baseline), not
+                  V x root_proportion. The optional validator_alpha_share exists for
+                  a validated realized share. Do NOT pass the weight-derived
+                  validator_alpha_share_of_slot: it assumes the whole validator
+                  slot but omits unused miner budget that distribute_emission
+                  later routes to local alpha validators.
+                - When validator_alpha_share is None the old default-vector formula
+                  is kept for payloads collected before the v481 fields existed
+                  (and by the Processor until non-default APR is revalidated).
             validated_against: |
                 - tests/fixtures/chain_golden.json: root proportion and validator share
                   match Taostats for SN1 and SN95 (2026-12-15)
 
         Returns:
             {"gross_percent", "net_percent"}, both 0.0 for degenerate inputs.
+
+        Args:
+            validator_alpha_share: optional caller-supplied fraction of the
+                realized validator emission that reaches alpha validators (not
+                the validator-slot share from the weight vector alone). When
+                supplied it replaces (1 - root_proportion). None keeps the
+                pre-v481 default-vector formula for old payloads.
         """
         zero = {"gross_percent": 0.0, "net_percent": 0.0}
         if validator_emission_daily <= 0 or alpha_staked_validators < 100.0:
             return zero  # under 100 alpha staked the ratio is meaningless
-        alpha_share = 1.0 - min(1.0, max(0.0, root_proportion))
+        if validator_alpha_share is None:
+            alpha_share = 1.0 - min(1.0, max(0.0, root_proportion))
+        else:
+            alpha_share = min(1.0, max(0.0, validator_alpha_share))
         if alpha_share <= 0:
             return zero
         gross = validator_emission_daily * alpha_share / alpha_staked_validators * 365 * 100
@@ -1254,28 +1287,36 @@ class MetricsEngine:
     # =========================================================================
 
     @staticmethod
-    def compute_net_tao_flow(stake_history: list[float]) -> dict:
+    def compute_net_tao_flow(flow_history: list[float]) -> dict:
         """Compute net TAO flow with 30-day exponential moving average.
 
         Metric:
             name: Net TAO Flow (EMA)
             status: PROVEN
             hypothesis: |
-                Net TAO Flow measures staking inflows minus outflows. Since May 2026,
-                this directly determines subnet emission allocation. A 30-day EMA
-                smooths daily noise. Positive = growing subnet, negative = dying.
+                Net TAO Flow measures TAO entering minus leaving a subnet pool.
+                It is derived by differencing the chain's cumulative SubnetTaoFlow
+                counter. A 30-day EMA smooths daily noise. Positive = growing demand,
+                negative = leaving. Emission allocation is price-gated since v440;
+                the separate v509 flow gate was disabled on 2026-12-24.
             formula: |
-                daily_flows = [stake[i] - stake[i-1] for i in range(1, len)]
+                input: daily SubnetTaoFlow levels, RAO converted to TAO
+                daily_flows = [flow[i] - flow[i-1] for i in range(1, len)]
                 EMA with half-life 30 days: alpha = 1 - exp(-ln(2)/30)
                 ema = exponential_moving_average(daily_flows, alpha)
             output_range: "net_flow: (-∞, ∞) TAO/day; ema_flow: (-∞, ∞) smoothed"
+            known_issues: |
+                - The EMA is seeded with the first available observation. The
+                  Finalizer passes up to 30 days of raw chain-data snapshots.
+                - A missing daily snapshot makes the adjacent difference cover more
+                  than one day. SubnetTaoFlow is cumulative since runtime v421.
         """
-        if len(stake_history) < 2:
-            return {"net_flow": 0.0, "ema_flow": 0.0, "days_of_data": len(stake_history)}
+        if len(flow_history) < 2:
+            return {"net_flow": 0.0, "ema_flow": 0.0, "days_of_data": len(flow_history)}
 
         # Compute daily flows
-        daily_flows = [stake_history[i] - stake_history[i - 1]
-                       for i in range(1, len(stake_history))]
+        daily_flows = [flow_history[i] - flow_history[i - 1]
+                       for i in range(1, len(flow_history))]
 
         net_flow = daily_flows[-1] if daily_flows else 0.0
 
@@ -1287,7 +1328,7 @@ class MetricsEngine:
         for flow in daily_flows[1:]:
             ema = alpha * flow + (1.0 - alpha) * ema
 
-        return {"net_flow": net_flow, "ema_flow": ema, "days_of_data": len(stake_history)}
+        return {"net_flow": net_flow, "ema_flow": ema, "days_of_data": len(flow_history)}
 
     # =========================================================================
     # Risk-Adjusted Attractiveness Score
@@ -1324,6 +1365,9 @@ class MetricsEngine:
                   flow values saturate instead of overflowing math.exp.
                 - A 30-day EMA fitted from an 8-day stake window can be biased by
                   a large change at the window boundary.
+                - incentive_burn is MinerBurned[netuid].bits / 2**32 (R2,
+                  2026-12-24); the old owner-I quantity is only the separate
+                  compute_owner_incentive_diagnostic and is not a score input.
         """
         import math
 
@@ -1505,40 +1549,42 @@ class MetricsEngine:
 
 
     # =========================================================================
-    # Incentive Burn
+    # Incentive Burn (MinerBurned) and the owner-incentive diagnostic
     # =========================================================================
 
     @staticmethod
-    def compute_incentive_burn(owner_hotkey: str, neurons: list[Neuron]) -> dict:
-        """Measure the share of miner incentive that the chain burns.
+    def compute_owner_incentive_diagnostic(owner_hotkey: str, neurons: list[Neuron]) -> dict:
+        """Owner-hotkey neuron incentive diagnostic (NEVER Incentive Burn).
 
         Metric:
-            name: Incentive Burn
-            status: PROVEN
+            name: Owner Incentive Diagnostic
+            status: DIAGNOSTIC
             hypothesis: |
-                When miner incentive is assigned to the subnet owner's hotkey, the
-                chain burns it instead of paying a miner. Taostats shows this as
-                "Incentive Burn". A high burn means little or nothing reaches miners
-                (SN95: 100%, SN1: about 52%).
+                The incentive of the neuron whose hotkey equals SubnetOwnerHotkey.
+                This is NOT Incentive Burn. Since 2026-12-24 the ranked scalar
+                incentive_burn is MinerBurned[netuid].bits / 2**32. The old
+                owner-I definition is wrong: SN44 owner I = 1.0 but MinerBurned
+                = 0.0; SN120 owner I = 0.0 but MinerBurned = 0.0008129459.
             formula: |
-                burn_share = incentive of the neuron whose hotkey == SubnetOwnerHotkey
-            output_range: "burn_share: [0.0, 1.0]"
-            validated_against: |
-                - Taostats Incentive Burn: SN1 52.2%, SN95 100% (2026-12-15),
-                  tests/unit/test_golden_chain.py
+                owner_incentive_diagnostic = Incentive[owner_uid] / 65535
+                owner_uid = hotkey index of SubnetOwnerHotkey in the same metagraph
+                missing owner -> both values null (never 0)
+            output_range: "incentive: [0.0, 1.0] or null; owner_uid: int or null"
+            known_issues: |
+                Diagnostic only. Never a score input and never named incentive_burn.
+                The weight burn slot (emission_weights.shares.burn) is a third,
+                distinct quantity.
 
         Returns:
-            {"burn_share", "burn_uid" (or None), "is_burning" (share >= 0.5)}.
+            {"incentive": float | None, "owner_uid": int | None}.
         """
-        default = {"burn_share": 0.0, "burn_uid": None, "is_burning": False}
         if not owner_hotkey or not neurons:
-            return default
+            return {"incentive": None, "owner_uid": None}
         for n in neurons:
             if n.hotkey == owner_hotkey:
                 share = min(1.0, max(0.0, n.incentive))
-                return {"burn_share": round(share, 4), "burn_uid": n.uid,
-                        "is_burning": share >= 0.5}
-        return default
+                return {"incentive": share, "owner_uid": n.uid}
+        return {"incentive": None, "owner_uid": None}
 
     @staticmethod
     def real_miners(owner_hotkey: str, neurons: list[Neuron]) -> list[Neuron]:

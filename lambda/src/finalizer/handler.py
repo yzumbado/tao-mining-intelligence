@@ -15,7 +15,7 @@ Outputs:
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import boto3
@@ -77,8 +77,8 @@ def handle(event: dict, context: Any) -> dict:
         active_subnets = _state_manager.get_active_subnets()
         all_metrics = _read_all_derived_metrics(date, active_subnets)
 
-        # Compute net flow EMAs from stake history
-        flow_emas = _compute_flow_emas(list(all_metrics.keys()))
+        # Compute the net-flow EMA from the live SubnetTaoFlow counter's daily deltas.
+        flow_emas = _compute_flow_emas(list(all_metrics.keys()), date)
 
         # Compute 7-day price trends from Market Observer history
         price_trends = _compute_price_trends(list(all_metrics.keys()))
@@ -194,17 +194,40 @@ def _safe_float(value, default: float = 0.0) -> float:
     return f
 
 
-def _compute_flow_emas(netuids: list[int]) -> dict[int, float]:
-    """Compute net flow EMA for each subnet from stake history."""
+_FLOW_HISTORY_DAYS = 30
+
+
+def _compute_flow_emas(netuids: list[int], date: str) -> dict[int, float]:
+    """Compute TAO flow EMA from daily deltas of the cumulative SubnetTaoFlow."""
     from concurrent.futures import ThreadPoolExecutor
 
+    end = datetime.strptime(date, "%Y-%m-%d")
+    dates = [
+        (end - timedelta(days=offset)).strftime("%Y-%m-%d")
+        for offset in range(_FLOW_HISTORY_DAYS - 1, -1, -1)
+    ]
+
     def _compute_one(netuid: int) -> tuple[int, float]:
-        history = _state_manager.get_stake_history(netuid)
-        if len(history) >= 2:
-            stakes = [float(item["total_stake"]) for item in history]
-            result = MetricsEngine.compute_net_tao_flow(stakes)
-            return (netuid, result["ema_flow"])
-        return (netuid, 0.0)
+        levels_tao: list[float] = []
+        for day in dates:
+            try:
+                path = _storage.get_date_path("raw/chain-data", day, netuid)
+                snapshot = _storage.read_snapshot(path)
+            except Exception as e:
+                logger.warning(f"Flow history read failed for SN{netuid} {day}: {e}")
+                continue
+            if not snapshot:
+                continue
+            raw_rao = (snapshot.get("data") or {}).get("subnet_tao_flow")
+            if raw_rao is None:
+                continue
+            try:
+                levels_tao.append(float(raw_rao) / 1e9)
+            except (TypeError, ValueError):
+                continue
+        if len(levels_tao) < 2:
+            return (netuid, 0.0)
+        return (netuid, MetricsEngine.compute_net_tao_flow(levels_tao)["ema_flow"])
 
     emas: dict[int, float] = {}
     with ThreadPoolExecutor(max_workers=16) as executor:
@@ -234,6 +257,37 @@ def _compute_price_trends(netuids: list[int]) -> dict[int, dict]:
         for netuid, trend in results:
             trends[netuid] = trend
     return trends
+
+
+def _incentive_burn_score_input(data: dict) -> float | None:
+    """Return the measured incentive_burn scalar, or None when unmeasured.
+
+    R2 missing policy: a missing/unreadable MinerBurned is NEVER zero-filled
+    into an incentive_burn=0.0 score bonus. The caller excludes the netuid from
+    the ranking for this run; an old payload that has a numeric burn_share with
+    no status still ranks as before (backward compatible).
+    """
+    if "incentive_burn" not in data:
+        # Pre-R2/old payload compatibility: the old default was 0.0 (the
+        # field did not exist at all). Only an EXPLICIT missing record from
+        # the new Collector is excluded, never zero-filled.
+        return 0.0
+    record = data.get("incentive_burn")
+    if isinstance(record, dict):
+        if record.get("status") == "missing":
+            return None
+        value = record.get("burn_share")
+    else:
+        value = record
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number < 0.0:
+        return None
+    return number
 
 
 def _generate_rankings(all_metrics: dict[int, dict],
@@ -268,9 +322,16 @@ def _generate_rankings(all_metrics: dict[int, dict],
         sm_risk = _safe_float(
             data.get("self_mining_risk", {}).get("risk_score", 0.0))
 
-        # Incentive burn: share of miner incentive the chain burns (owner hotkey)
-        incentive_burn = _safe_float(
-            data.get("incentive_burn", {}).get("burn_share", 0.0))
+        # Incentive Burn = MinerBurned[netuid].bits / 2**32 (R2). The owner
+        # incentive diagnostic is not the burn and is never a score input.
+        # Missing/unmeasured burn is never zero-filled: exclude the row from
+        # the ranking instead of granting the no-burn score bonus.
+        incentive_burn = _incentive_burn_score_input(data)
+        if incentive_burn is None:
+            logger.warning(
+                "Skipping netuid %s ranking: incentive_burn missing/unmeasured "
+                "(no zero-fill)", netuid)
+            continue
 
         # Net flow EMA from stake history
         net_flow_ema = (flow_emas or {}).get(netuid, 0.0)
@@ -310,7 +371,20 @@ def _generate_rankings(all_metrics: dict[int, dict],
             "price_volatility_7d": (price_trends or {}).get(netuid, {}).get("price_volatility_7d", 0.0),
             "trend_direction": (price_trends or {}).get(netuid, {}).get("trend_direction", "stable"),
             "incentive_burn": incentive_burn,
+            "incentive_burn_source": data.get("incentive_burn_source"),
+            "incentive_burn_block": data.get("incentive_burn_block"),
+            "incentive_burn_status": data.get("incentive_burn_status"),
+            "net_tao_flow_ema": net_flow_ema,
+            # v481/v509 protocol state, present only after the new collector
+            # fields exist (None for older derived metrics).
+            "emission_weights": data.get("emission_weights"),
+            "credited_flow": data.get("credited_flow"),
+            "emission_gate_info": data.get("emission_gate_info"),
+            "gate_state": data.get("gate_state"),
         })
+        owner_diag = data.get("owner_incentive_diagnostic")
+        if owner_diag is not None:
+            rankings[-1]["owner_incentive"] = owner_diag
 
     # Sort by attractiveness score descending
     rankings.sort(key=lambda r: r["attractiveness_score"], reverse=True)

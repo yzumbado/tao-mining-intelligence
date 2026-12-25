@@ -528,13 +528,26 @@ class StateManager:
     # =========================================================================
 
     def store_ranking(self, date: str, rankings: list[dict]) -> None:
-        """Store ranked subnets to RANKING|LATEST."""
-        self._table.put_item(Item=_float_to_decimal({
+        """Store ranked subnets to RANKING|LATEST through the item-size guard.
+
+        The DynamoDB copy is dispatched to prepare_ranking_item, which trims
+        only a deep copy and adds trim metadata only when a trim happened.
+        An item still over the soft limit after the full ladder raises
+        RankingItemTooLarge before put_item, so the previous item remains.
+        The caller's rankings list (and the S3 payload) is never mutated.
+        """
+        from src.state.item_size import prepare_ranking_item
+        from src.storage.storage_layer import StorageLayer
+
+        item = _float_to_decimal({
             "PK": "RANKING", "SK": "LATEST",
             "ranked_subnets": rankings,
             "date": date,
             "last_updated": datetime.now(timezone.utc).isoformat(),
-        }))
+        })
+        detail = StorageLayer.get_date_path(None, "derived/rankings", date)
+        prepared = prepare_ranking_item(item, detail)
+        self._table.put_item(Item=prepared)
 
     def store_briefing(self, date: str, briefing: dict) -> None:
         """Store daily briefing summary to BRIEFING|{date}."""
@@ -728,6 +741,20 @@ class StateManager:
         try:
             resp = self._table.query(
                 KeyConditionExpression=DDBKey("PK").eq(f"STAKE_HISTORY#{netuid}"),
+                ScanIndexForward=False,
+                Limit=days,
+            )
+            return list(reversed(resp.get("Items", [])))
+        except Exception as e:
+            logger.warning(f"DynamoDB read failed (returning empty): {e}")
+            return []
+
+    def get_emission_history(self, netuid: int, days: int = 8) -> list[dict]:
+        """Get the latest daily emission totals, ascending by date."""
+        from boto3.dynamodb.conditions import Key as DDBKey
+        try:
+            resp = self._table.query(
+                KeyConditionExpression=DDBKey("PK").eq(f"EMISSION_HISTORY#{netuid}"),
                 ScanIndexForward=False,
                 Limit=days,
             )

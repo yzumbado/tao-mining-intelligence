@@ -1,0 +1,67 @@
+{
+ "block_number": 9794193,
+ "generated_at": "2026-12-24T16:00:00Z",
+ "rows": [
+  {
+   "block_number": 9794193,
+   "miner_burned": 0.5696899861,
+   "miner_burned_bits": 2446799859,
+   "netuid": 1,
+   "owner_i": 0.5696803331,
+   "owner_uid": 248,
+   "taostats_incentive_burn": 0.5696803235,
+   "weight_burn_share": 0.0
+  },
+  {
+   "block_number": 9794193,
+   "miner_burned": 1.0,
+   "miner_burned_bits": 4294967296,
+   "netuid": 43,
+   "owner_i": 1.0,
+   "owner_uid": 20,
+   "taostats_incentive_burn": 1.0,
+   "weight_burn_share": 0.0
+  },
+  {
+   "block_number": 9794193,
+   "miner_burned": 0.0,
+   "miner_burned_bits": 0,
+   "netuid": 44,
+   "owner_i": 1.0,
+   "owner_uid": 6,
+   "taostats_incentive_burn": 0.0,
+   "weight_burn_share": 0.206
+  },
+  {
+   "block_number": 9794193,
+   "miner_burned": 1.0,
+   "miner_burned_bits": 4294967296,
+   "netuid": 95,
+   "owner_i": 1.0,
+   "owner_uid": 0,
+   "taostats_incentive_burn": 1.0,
+   "weight_burn_share": 0.0
+  },
+  {
+   "block_number": 9794193,
+   "miner_burned": 0.0008129459,
+   "miner_burned_bits": 3491576,
+   "netuid": 120,
+   "owner_i": 0.0,
+   "owner_uid": 0,
+   "taostats_incentive_burn": 0.000811718,
+   "weight_burn_share": 0.65
+  },
+  {
+   "block_number": 9794227,
+   "miner_burned": 0.5601459993,
+   "miner_burned_bits": 2405808748,
+   "netuid": 1,
+   "owner_i": null,
+   "owner_uid": 248,
+   "taostats_incentive_burn": null
+  }
+ ],
+ "schema_version": "1.0.0",
+ "source": "requirements.md 2.5 and design 2.4 (reviewer same-block probe 2026-12-24)"
+}

@@ -9,9 +9,15 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is `99ab7fd`, deployed 2026-12-24 05:43 UTC. 363 tests pass. The 06:00 UTC Finalizer run succeeded
-after the overflow fix: 143 rankings, fresh site at 06:00:52 UTC, alarm OK, zero Lambda Errors. Post-deploy
-`validate_all_metrics.py` still reports 3 deviations to investigate. See the handoff.
+Production is `99ab7fd`, deployed 2026-12-24 05:43 UTC. 363 tests passed there; 759 pass in the local
+working tree (not committed or deployed). The 06:00 UTC Finalizer run succeeded after the overflow fix:
+143 rankings, fresh site at 06:00:52 UTC, alarm OK, zero Lambda Errors. Local batches add data-quality
+fixes, v440-v602 protocol collection and Phase 2: Incentive Burn is now MinerBurned[netuid].bits/2**32
+(owner_incentive_diagnostic separate; weight burn slot distinct), the RANKING|LATEST item-size guard
+(soft 368,640 / hard 409,600 B), the local-only realized-emission study (R3 deferred), and the Taostats
+validator. The R2.7 Collector timing gate and product sign-off are pending before deploy. 60 non-default
+weights remain APR-unvalidated. See the handoff, `kb/protocol-snapshot.md` and
+`.kiro/specs/realized-emission-2026-12/`.
 
 ## Rules
 1. **Do not deploy, commit or push without the user's approval.** Approval can cover a named batch.

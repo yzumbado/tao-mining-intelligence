@@ -305,6 +305,11 @@ discovery 24, market observer 24, finalizer 2, researcher 200, strategizer 2. A 
 ```bash
 python scripts/validate_chain_assumptions.py          # new math against the live chain, 15 subnets
 python scripts/validate_all_metrics.py                # live output against values re-derived from raw chain storage
+python scripts/protocol_snapshot.py                   # pinned v440-v602 snapshot: emission weights, flow/gate state -> output/protocol-snapshot.json
+python scripts/realized_emission_study.py --fixture tests/fixtures/realized_emission_golden.json --no-network --out /tmp/replay.json  # R1 offline replay
+python scripts/realized_emission_study.py --snapshot output/protocol-snapshot.json --netuids 51,44,3,120,135,114,8,1 --samples 3 --out output/realized-emission-2026-12-24.json  # R1 live read-only
+python scripts/validate_taostats.py --offline tests/fixtures/taostats-validation-2026-12-24.json --out output/taostats-validation-2026-12-24.json  # R5 offline
+python scripts/validate_taostats.py --snapshot output/protocol-snapshot.json --netuids 1,3,4,9,35,43,44,95,120 --strict  # R5 live, >= 2 s between pages
 curl -s https://dkfh19zkgqq18.cloudfront.net/data/rankings.json | python -m json.tool | head
 ```
 

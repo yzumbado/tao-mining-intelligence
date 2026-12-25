@@ -7,7 +7,7 @@ snapshot loss across the pipeline.
 
 import pytest
 
-from src.chain_values import to_int
+from src.chain_values import decode_ema_tao_flow, to_int
 
 
 class ScaleInfo:
@@ -105,3 +105,20 @@ class TestToInt:
     def test_invalid_value_raises(self):
         with pytest.raises((TypeError, ValueError)):
             to_int("not-a-number")
+
+
+class TestDecodeEmaTaoFlow:
+    def test_unwraps_scale_info_and_converts_fixed_i128_to_tao(self):
+        wrapped = ScaleInfo((8466530, {"bits": -(1 << 64)}))
+        block, value = decode_ema_tao_flow(wrapped)
+        assert block == 8466530
+        assert value == pytest.approx(-1.0)
+
+    def test_plain_tuple_positive_one(self):
+        block, value = decode_ema_tao_flow((123, {"bits": 1 << 64}))
+        assert block == 123
+        assert value == pytest.approx(1.0)
+
+    def test_missing_or_bad_value_is_zero(self):
+        assert decode_ema_tao_flow(None) == (0, 0.0)
+        assert decode_ema_tao_flow(42) == (0, 0.0)
