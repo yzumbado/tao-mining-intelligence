@@ -59,7 +59,7 @@ helper, `scripts/realized_emission_study.py` and golden replay fixture, no produ
 is deliberate and needs product sign-off; (R4) RANKING|LATEST item-size guard (soft 368,640 B,
 hard 409,600 B, trim ladder); (R5) `scripts/validate_taostats.py` plus the offline fixture.
 R3 (realized validator-alpha APR wiring) stays deferred: no payout-map reads in the Collector.
-759 tests pass. The R2.7 real Collector timing gate (SN62 + one normal subnet, under
+760 tests pass. The R2.7 real Collector timing gate (SN62 + one normal subnet, under
 30 s / 1024 MB) is still PENDING before deploy; if it fails, do not ship the Collector read.
 
 **Phase 2 review remediation (2026-12-24).** An independent review REJECTED the first
@@ -78,7 +78,7 @@ compares burn across blocks. Missing MinerBurned excludes the netuid from that r
 (never zero-fills; old payloads with no field keep the legacy default). The test/fixture
 follow-up is in: current-schema ranking fixture 361,574 B (346,238 B without owner diagnostic;
 pre-R2 330,902 B kept as legacy), real SN51 block-9,793,581 realized-emission golden, Taostats
-fixture real 9,794,193 MinerBurned values plus SN120, and live-path regression tests. 759 tests
+fixture real 9,794,193 MinerBurned values plus SN120, and live-path regression tests. 760 tests
 pass.
 
 **Phase 2 re-review (2026-12-24): APPROVED WITH CHANGES; three required fixes applied.**
@@ -91,10 +91,10 @@ reads SubnetEmissionEnabled and get_all_emission_gate_info at the sample block: 
 misclassify. (3) the aligned incentive_burn check now uses the provisional 0.05 pp tolerance
 and its mismatch is WARN (never FAIL): the recorded same-block SN1 pair at 9,794,193 differs
 0.000966 pp. Golden replay now uses the recorded 21-key gate_state (38 observation keys, no
-hard-coded 2-key dict). 759 tests pass; R2.7 timing gate and product sign-off still pending.
+hard-coded 2-key dict). 760 tests pass; R2.7 timing gate and product sign-off still pending.
 
 **W0 progress (2026-12-25).** Plan: `kb/data-readiness-improvement-plan-2026-12-25.md`. The slippage
-Hypothesis flake is fixed by assuming the documented 1e-7 noise floor; 759 tests pass in 30.95s and
+Hypothesis flake is fixed by assuming the documented 1e-7 noise floor; 760 tests pass in 30.95s and
 `git diff --check` is clean. A warm local AsyncSubtensor probe of the added protocol round measured SN62
 2.58s and SN1 0.86s (not a CloudWatch gate; the real R2.7 Collector check is still pending). Regenerated
 `output/protocol-snapshot.json` at block 9,798,252, spec 602: 143 subnets, MinerBurned present for all
@@ -102,7 +102,11 @@ Hypothesis flake is fixed by assuming the documented 1e-7 noise floor; 759 tests
 that block gave 102 pass / 20 warn / 2 fail / 23 skip: the two failures are validator_root_share and
 validator_alpha_share for one subnet, off by ~1.46e-6 against the 1e-6 provisional tolerance. Direct
 `python scripts/validate_taostats.py` also needs `PYTHONPATH=.` because its lazy `from scripts import`
-currently fails as a script. The temporary AWS session expired, so deploy and a real CloudWatch gate
+currently fails as a script. On the first post-login deploy attempt the test gate hit a botocore login-provider
+error because AWS_PROFILE was exported to pytest; resetting AWS_PROFILE for the test process fixed it. The next gate
+run showed two alpha_price failures because the snapshot source blocks had aged out of the lite RPC. `_rpc_alpha_price_at_block`
+now falls back to https://archive.chain.opentensor.ai (new fallback test). 760 tests pass and the live gate is 5/5. The
+temporary AWS session expired, so deploy and a real CloudWatch gate
 have not run; the current committed state is still 99ab7fd plus these local changes.
 
 ### Environment and access (read this before trying anything on AWS)
@@ -134,7 +138,7 @@ have not run; the current committed state is still 99ab7fd plus these local chan
 
 ### Test and verification state
 
-- **363 tests passed on deployed commit `99ab7fd`; 759 pass in the local working tree** (159 property, 565 unit, 6 integration, 29 CDK) after the data-quality, protocol-collection and Phase 2 batches. This includes seven overflow regressions, 15 data-quality tests, 100 protocol tests and the Phase 2 realized-emission, MinerBurned, size-guard and Taostats tests. `pytest tests/ -q`, about 16 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
+- **363 tests passed on deployed commit `99ab7fd`; 760 pass in the local working tree** (159 property, 565 unit, 6 integration, 29 CDK) after the data-quality, protocol-collection and Phase 2 batches. This includes seven overflow regressions, 15 data-quality tests, 100 protocol tests and the Phase 2 realized-emission, MinerBurned, size-guard and Taostats tests. `pytest tests/ -q`, about 16 seconds. If the jsii cache is not writable, set `JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache`.
 - `tests/unit/test_golden_chain.py` pins the math to values recorded from the chain and from Taostats
   (SN1, SN64, SN95, fixture `tests/fixtures/chain_golden.json`): emission conservation, root proportion
   (13.48%, 19.35%), validator alpha share, incentive burn (0.522, 1.0, 0), SN1 miner yield 2.30 TAO/day,
@@ -245,7 +249,7 @@ SN5 and SN123 were stale on 2026-12-18 but are no longer over the 26-hour freshn
    478 tests pass, `validate_all_metrics.py` passes 5/5, and `validate_chain_assumptions.py` is 15/15.
    After deploy, verify one Finalizer run and monitor ranking payload size (~335.5 KB compact vs 409.6 KB limit).
 2. **Ship Phase 2 after its gates.** R2 (MinerBurned Incentive Burn), R4 (item-size guard) and the local
-   R1/R5 scripts are implemented with 759 tests passing. Before any deploy: get product sign-off for the
+   R1/R5 scripts are implemented with 760 tests passing. Before any deploy: get product sign-off for the
    deliberate incentive_burn score/order change (only incentive_burn changed the score), run the R2.7 real
    Collector timing gate for SN62 plus one normal subnet (CloudWatch duration/max memory, under the unchanged
    30 s / 1024 MB with margin) and record it; if that gate fails, ship protocol_snapshot only (no scoring
@@ -469,7 +473,7 @@ scripts/                       # deploy.sh, verify_deploy.sh, validate_*.py, aws
 
 ```bash
 /opt/homebrew/bin/python3.12 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest tests/ -q                      # 759 tests locally
+pytest tests/ -q                      # 760 tests locally
 pytest tests/unit/test_golden_chain.py -v   # the arbiter for the math
 python scripts/validate_chain_assumptions.py
 python scripts/validate_all_metrics.py

@@ -18,7 +18,7 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   diagnostic).
 - R5: `scripts/validate_taostats.py` offline fixture plus live mode; block-delta-0-only FAIL,
   provisional tolerances WARN, gate change ABORT.
-- 759 tests pass (159 property, 565 unit, 6 integration, 29 CDK) after the Phase 2 fixture and live-path test follow-up. Docs updated and metrics reference
+- 760 tests pass (159 property, 565 unit, 6 integration, 29 CDK) after the Phase 2 fixture and live-path test follow-up. Docs updated and metrics reference
   regenerated. No commit, push, deploy or AWS write.
 - Independent code review REJECTED the first draft; a remediation pass fixed the live R1 path
   (runtime-info API, archive sampling across dates/epochs, measured epoch spacing), the R5 live

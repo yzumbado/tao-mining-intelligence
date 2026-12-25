@@ -41,6 +41,7 @@ REFERENCE_SUBNETS = [44, 1, 11, 9, 64]
 RANKINGS_URL = "https://dkfh19zkgqq18.cloudfront.net/data/rankings.json"
 METADATA_URL = "https://dkfh19zkgqq18.cloudfront.net/data/metadata.json"
 RPC_ENDPOINT = "https://entrypoint-finney.opentensor.ai"
+ARCHIVE_RPC_ENDPOINT = "https://archive.chain.opentensor.ai"
 
 # Tolerances (percent deviation allowed)
 TOLERANCE = {
@@ -53,18 +54,28 @@ TOLERANCE = {
 FAST_CHECK_PRICE_TOLERANCE = 5.0  # fail fast if price off by >5%
 
 
-def _rpc_call(method: str, params: list = None) -> dict:
-    """Raw Substrate JSON-RPC call (independent of SDK)."""
+def _rpc_call_url(url: str, method: str, params: list = None) -> dict:
+    """Raw Substrate JSON-RPC call to a specific endpoint (independent of SDK)."""
     payload = json.dumps({
         "jsonrpc": "2.0", "id": 1,
         "method": method, "params": params or []
     }).encode()
     req = urllib.request.Request(
-        RPC_ENDPOINT, data=payload,
+        url, data=payload,
         headers={"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(req, timeout=15) as resp:
         return json.loads(resp.read())
+
+
+def _rpc_call(method: str, params: list = None) -> dict:
+    """Raw Substrate JSON-RPC call (independent of SDK)."""
+    return _rpc_call_url(RPC_ENDPOINT, method, params)
+
+
+def _archive_rpc_call(method: str, params: list = None) -> dict:
+    """Archive-node lookup for block-pinned state the lite node has pruned."""
+    return _rpc_call_url(ARCHIVE_RPC_ENDPOINT, method, params)
 
 
 def _decode_alpha_price(raw: str) -> float | None:
@@ -75,22 +86,28 @@ def _decode_alpha_price(raw: str) -> float | None:
     return int.from_bytes(data[:8], "little") / 1e9 if len(data) >= 8 else None
 
 
-def _rpc_alpha_price(netuid: int, block_hash: str | None = None) -> float | None:
+def _rpc_alpha_price(netuid: int, block_hash: str | None = None, rpc_call=None) -> float | None:
     """Get alpha price via SwapRuntimeApi (no SDK needed)."""
     params_hex = struct.pack("<H", netuid).hex()
     params = ["SwapRuntimeApi_current_alpha_price", "0x" + params_hex]
     if block_hash:
         params.append(block_hash)
-    result = _rpc_call("state_call", params)
+    result = (rpc_call or _rpc_call)("state_call", params)
     return _decode_alpha_price(result.get("result") or "")
 
 
 def _rpc_alpha_price_at_block(netuid: int, block_number: int) -> float | None:
-    """Read the price at the block captured in the subnet snapshot, if archived."""
-    block_hash = _rpc_call("chain_getBlockHash", [block_number]).get("result")
-    if not block_hash:
-        return None
-    return _rpc_alpha_price(netuid, block_hash=block_hash)
+    """Read the price at the snapshot block from lite, then archive RPC."""
+    for rpc_call in (_rpc_call, _archive_rpc_call):
+        try:
+            block_hash = rpc_call("chain_getBlockHash", [block_number]).get("result")
+            if block_hash:
+                price = _rpc_alpha_price(netuid, block_hash=block_hash, rpc_call=rpc_call)
+                if price is not None:
+                    return price
+        except Exception:
+            continue
+    return None
 
 
 def _canonical_earning_miners(mg, owner_hotkey: str) -> list[int]:

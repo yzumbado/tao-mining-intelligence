@@ -27,7 +27,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 **Local data-quality + protocol-collection batch (2026-12-24, not committed or deployed):** the validation gate passes, the net-flow EMA uses daily differences of the live cumulative `SubnetTaoFlow` counter, `taoflow_health` reads real histories, and the Collector now captures emission weights, v509 credited flow and emission-gate info. `scripts/protocol_snapshot.py` produced a block-pinned snapshot at block 9,793,581 (spec 602, 143 subnets); independent Taostats validation matched 9 subnets. 478 tests pass. See the handoff, `kb/protocol-snapshot.md`, and `output/protocol-decision-2026-12-24.md`.
 
-**Phase 2 batch (same local tree, not committed or deployed):** Incentive Burn is now `MinerBurned[netuid].bits / 2**32` in snapshot, derived metrics and ranking (`owner_incentive_diagnostic` is a separate diagnostic; the weight burn slot is distinct). The local realized-emission study (R1) has its pure helper and replay fixture and is NOT wired to production (R3 deferred); the RANKING|LATEST item-size guard (soft 368,640 B / hard 409,600 B; the pre-R2 330,902 B fixture is kept as legacy; the current-schema fixture is 361,574 B) protects DynamoDB writes; `scripts/validate_taostats.py` automates the Taostats checks. **759 tests pass.** The R2.7 real Collector timing gate and product sign-off are still pending before deploy.
+**Phase 2 batch (same local tree, not committed or deployed):** Incentive Burn is now `MinerBurned[netuid].bits / 2**32` in snapshot, derived metrics and ranking (`owner_incentive_diagnostic` is a separate diagnostic; the weight burn slot is distinct). The local realized-emission study (R1) has its pure helper and replay fixture and is NOT wired to production (R3 deferred); the RANKING|LATEST item-size guard (soft 368,640 B / hard 409,600 B; the pre-R2 330,902 B fixture is kept as legacy; the current-schema fixture is 361,574 B) protects DynamoDB writes; `scripts/validate_taostats.py` automates the Taostats checks. **760 tests pass.** The R2.7 real Collector timing gate and product sign-off are still pending before deploy.
 
 | Phase | Status | Description |
 |-------|--------|-------------|
@@ -53,7 +53,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (759 passing in the local working tree; 363 on deployed 99ab7fd)
+# Run tests (760 passing in the local working tree; 363 on deployed 99ab7fd)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)

@@ -9,7 +9,7 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is `99ab7fd`, deployed 2026-12-24 05:43 UTC. 363 tests passed there; 759 pass in the local
+Production is `99ab7fd`, deployed 2026-12-24 05:43 UTC. 363 tests passed there; 760 pass in the local
 working tree (not committed or deployed). The 06:00 UTC Finalizer run succeeded after the overflow fix:
 143 rankings, fresh site at 06:00:52 UTC, alarm OK, zero Lambda Errors. Local batches add data-quality
 fixes, v440-v602 protocol collection and Phase 2: Incentive Burn is now MinerBurned[netuid].bits/2**32
