@@ -9,7 +9,7 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is `af6b7d3`, deployed 2026-12-25 14:19 UTC. 760 tests pass. It includes the data-quality,
+Production is `a54a682`, deployed 2026-12-26 03:28 UTC. 760 tests pass. It includes the data-quality,
 v440-v602 protocol collection, Phase 2 MinerBurned Incentive Burn, ranking size guard, the local
 realized-emission study (R3 deferred), and the Taostats validator. R2.7 passed: SN62 14.64 s / 229 MB,
 SN1 10.92 s / 266 MB under 30 s / 1024 MB; product sign-off was received. 60 non-default weights remain

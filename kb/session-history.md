@@ -26,6 +26,13 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   owner_incentive_diagnostic, the missing-MinerBurned exclusion policy, and removed the
   cross-block burn comparison. The test author then regenerated the fixtures (real SN51 golden, current-schema size fixture, Taostats real burn + SN120) and added the live-path regressions.
 
+### Session 2026-12-26: Post-deploy Finalizer permission failure and recovery
+
+- The 18:00 UTC 2026-12-25 Finalizer failed with PermissionError on `/var/task/src/state/item_size.py`; the file was 600 in the deploy context though git records 100644. Site stayed at 06:00 output until fixed.
+- Hotfix `a54a682`: chmod 644 the new modules and Dockerfile `RUN chmod -R a+rX ...`; redeployed 03:28 UTC.
+- Manual Finalizer 03:29 UTC succeeded: 145 rankings, all_passed, 64.45 s. 135/145 rows carry new protocol fields; 10 old payloads remain. SN24 timed out at 19:50 UTC (30 s, 1022 MB) and is one.
+- validate_all_metrics 5/5, validate_chain_assumptions 15/15 after recovery; Finalizer budget Dec26 1/2.
+
 ### Session 2026-12-25: W0 shipped, R2.7 timing gate passed
 
 - Fixed the pre-existing slippage Hypothesis flake by respecting the documented 1e-7 noise floor; 760 tests pass.

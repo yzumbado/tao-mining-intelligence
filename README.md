@@ -21,11 +21,11 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 ## Status
 
-**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`af6b7d3`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
+**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`a54a682`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 
-**Data-foundation deployment (2026-12-25, `af6b7d3`):** the data-quality, v440-v602 protocol-collection and Phase 2 batches are live. Incentive Burn is `MinerBurned[netuid].bits / 2**32`; `owner_incentive_diagnostic` is separate; R3 realized-emission APR wiring stays deferred. The RANKING|LATEST guard, protocol snapshot, realized-emission study and Taostats validator are deployed or available locally. 760 tests pass; pre-deploy `validate_all_metrics.py` is 5/5 and `validate_chain_assumptions.py` is 15/15. R2.7 passed: SN62 14.64 s / 229 MB and SN1 10.92 s / 266 MB, both 200/no FunctionError against 30 s / 1024 MB. Next: the Data Foundation plan in `kb/data-readiness-improvement-plan-2026-12-25.md`.
+**Data-foundation deployment (2026-12-25, `a54a682`):** the data-quality, v440-v602 protocol-collection and Phase 2 batches are live. Incentive Burn is `MinerBurned[netuid].bits / 2**32`; `owner_incentive_diagnostic` is separate; R3 realized-emission APR wiring stays deferred. The RANKING|LATEST guard, protocol snapshot, realized-emission study and Taostats validator are deployed or available locally. 760 tests pass; pre-deploy `validate_all_metrics.py` is 5/5 and `validate_chain_assumptions.py` is 15/15. R2.7 passed: SN62 14.64 s / 229 MB and SN1 10.92 s / 266 MB, both 200/no FunctionError against 30 s / 1024 MB. Next: the Data Foundation plan in `kb/data-readiness-improvement-plan-2026-12-25.md`.
 | Phase | Status | Description |
 |-------|--------|-------------|
 | 1. Validation | Complete | SDK connectivity, DynamoDB, SQS/SNS validated |
@@ -50,7 +50,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (760 passing on deployed af6b7d3)
+# Run tests (760 passing on deployed a54a682)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)
