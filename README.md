@@ -21,23 +21,19 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 ## Status
 
-**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`a54a682`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
+**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-30 (`d94afed`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
-**Snapshot Spine v1 (local implementation, committed 5e16728, not deployed, 2026-12-30):** the approved design in
-`.kiro/specs/snapshot-spine-v1/` is implemented locally behind `CONFIG|SNAPSHOT_SPINE` (mode off | shadow | on).
-New modules live in `lambda/src/snapshot/` plus `lambda/src/snapshot_controller/`; CDK adds the hourly
-`tao-snapshot-controller` Lambda and rule, collection-queue ESM, IAM, alarm swap to `tao-pipeline-liveness`,
-lifecycle split (snapshot-raw/ 90 d, snapshots/ 180 d) and budget cap 26. Local suite after the Gate 3
-code-review remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening and test-author contract fixes: 1130 passed. The review fixed real bittensor 10.5.0
-worker calls, Timestamp.Now pin reads,
-NetworksAdded active-set reads, shadow evidence wiring, HTML/CloudFront publication, controller CloudWatch
-IAM, the S12 pointer guard, on-mode history writes, sealing status, strict fail-closed config, and pin/read
-failure handling. The revision-2 changes make latest_attempt PUBLISHED after publication, heal the complete
-stable publication set after an S12 pointer race, keep light pin+build <=12 JSON-RPC calls, reject a null pin
-timestamp and fail closed on publication config errors. New tests: tests/unit/test_snapshot_remediation_contract.py,
-tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py. Six existing
-test files also carry test-author contract fixes. Gate 3 was committed and pushed as `5e16728`; nothing was
-deployed or written to AWS. See `kb/snapshot-spine.md` for the operator model and Gate 4 live gates.
+**Snapshot Spine v1 (deployed 2026-12-30 in shadow mode, commit `d94afed`):** the approved design in
+`.kiro/specs/snapshot-spine-v1/` is live behind `CONFIG|SNAPSHOT_SPINE` (mode off | shadow | on). The CDK deploy
+completed `UPDATE_COMPLETE` at 13:56 UTC with the hourly `tao-snapshot-controller` rule, collection-queue ESM,
+scoped IAM, alarm swap to `tao-pipeline-liveness`, lifecycle split and budget cap 26. Mode=off was written and
+read back before the deploy; the deployed controller returned disabled, then config was switched to shadow.
+The first hourly tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
+`snap-20261230T14Z-b9833941` (OBSERVED). Discovery at 14:24 UTC published 0 liveness findings and the alarm is
+OK with the 144 legacy schedules intact. The deployed image pins bittensor 10.3.2; worker smoke in that
+version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB. The local suite is 1130 passed. The first daily
+shadow attach is 00:05 UTC on 2026-12-31; cutover is earliest 2027-01-02 00:05 UTC after the shadow cycles
+and remaining measurement gates. See `kb/snapshot-spine.md`.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 

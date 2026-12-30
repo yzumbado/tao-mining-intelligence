@@ -4,10 +4,38 @@ inclusion: always
 
 # Agent Handoff: TAO Mining Intelligence Pipeline
 
-## Snapshot Spine v1 Gate 3 implementation and review remediation (2026-12-30, committed 5e16728, NOT deployed)
+## Snapshot Spine v1 Gate 4 deployment and shadow start (2026-12-30, stack UPDATE_COMPLETE, mode=shadow)
 
-The approved Revision 3 Snapshot Spine design (`.kiro/specs/snapshot-spine-v1/`) is implemented locally,
-committed as `5e16728` and undeployed. New modules: `lambda/src/snapshot/` (ids, config, pin, protocol, ledger,
+Deployed commit `d94afed` to stack TaoPipeline with CDK. The stack reached `UPDATE_COMPLETE` at
+2026-12-30T13:56:31Z (deployment 175 s). `tao-snapshot-controller` (60 s / 256 MB / ARM64, retry 0), the hourly
+rule cron(5 * * * ? *) with target retry 0, the collection-queue ESM batch 1, the alarm swap to
+`tao-pipeline-liveness`, the lifecycle split and budget cap 26 are live. The stack has 10 alarms and 8
+EventInvokeConfigs; 144 legacy `tao-subnet-*` schedules remain. The Lambda image pins bittensor 10.3.2; real
+worker smoke in that version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB, and
+`AsyncSubtensor(network="archive")` read metagraph block 9,832,441.
+
+Order: the `CONFIG|SNAPSHOT_SPINE` mode=off item was written with a conditional PutItem and read back through
+the production config loader before the deploy. The deployed controller, invoked manually in off mode, returned
+`{"status":"disabled","mode":"off"}`. Config was switched atomically to shadow at about 13:59 UTC. The first
+scheduled tick (14:05 UTC) completed in 6.963 s / 101 MB and wrote protocol snapshot
+`snap-20261230T14Z-b9833941` (kind=protocol, expected 0, 146 observed, state OBSERVED, SHA verified by reading
+the S3 object), with SNAPSHOT_CONTROL|HEARTBEAT complete. Discovery at 14:24:24 UTC ran 23.465 s / 213 MB and
+published PipelineLivenessFindings 0; the alarm moved to OK. Evidence is in
+`output/gate4-shadow-first-tick.txt` and `output/gate4-discovery-liveness.txt`.
+
+Shadow schedule: the 12:00 UTC catch-up cutoff had already passed when shadow was set, so no shadow attach
+opened on 2026-12-30. The first daily shadow attach is 00:05 UTC on 2026-12-31 and the second is 00:05 UTC on
+2027-01-01. The cohort is [0,1,24,35,44,62,109]. Shadow comparison waits for that date's legacy baseline from
+the 06:00 UTC Finalizer, so expect comparison and dry-run evidence after 06:05 each day. Cutover is earliest
+2027-01-02 00:05 UTC, after two consecutive SHADOW_COMPLETE cycles with ready comparison and dry run. The full
+147-netuid pass, seal/validation tick and full Finalizer ~870-write publication gate are not yet measured;
+shadow covers only the 7-netuid cohort and these must be resolved separately before cutover. Rollback:
+mode=off, on_since=null, force_legacy_reseed=true.
+
+## Snapshot Spine v1 Gate 3 implementation and review remediation (2026-12-30, code committed 5e16728)
+
+The approved Revision 3 Snapshot Spine design (`.kiro/specs/snapshot-spine-v1/`) is implemented,
+committed as `5e16728` and deployed in the Gate 4 section above. New modules: `lambda/src/snapshot/` (ids, config, pin, protocol, ledger,
 validation, publication, controller, worker, shadow, liveness) plus `lambda/src/snapshot_controller/handler.py`.
 Handler branches: collector worker, processor snapshot branch, finalizer candidate publication, Discovery
 liveness/status refresh and rollback reseed. CDK: `tao-snapshot-controller` (60 s / 256 MB / ARM64, no
@@ -75,16 +103,10 @@ restores the complete winner stable set (JSON, four HTML pages, full llms, statu
 controller pin metadata (block timestamp/spec version/header) is shared into protocol build so the light
 pin+build stays <=12 JSON-RPC calls (covered by a contract test, live re-measurement still required); a null
 Timestamp.Now pin is rejected and missing snapshot block_timestamp is a validation finding; publication config
-helpers fail closed instead of defaulting to 26 h. Gate 3 was committed and pushed as `5e16728`; no deploy or
-AWS write was performed.
-
-Gate 4 still requires the AWS-dependent steps: bootstrap CONFIG|SNAPSHOT_SPINE mode=off with explicit defaults
-and read-back; full pass over the current expected set 147 netuids (0..146 at block 9,833,941) within the
-collector 200 / processor 400 invocation budget and the 5 h deadline; seal/validation tick <=60 s; Finalizer
-full ~870-write compat path <=120 s / 512 MB unchanged (else split/defer with documented rollback backfill);
->=2 consecutive shadow cycles with automatically produced comparison/dry-run evidence; operator approval and
-user-terminal CDK deploy; then post-deploy validation. Rollback: mode=off, on_since=null,
-force_legacy_reseed=true.
+helpers fail closed instead of defaulting to 26 h. Gate 3 was committed and pushed as `5e16728`. Gate 4 then
+deployed `d94afed` and is recorded in the deployment section above. The remaining full-pass, seal-tick and
+Finalizer publication measurements, two shadow cycles and cutover are tracked there and in
+`kb/snapshot-spine.md`. Rollback: mode=off, on_since=null, force_legacy_reseed=true.
 
 Gate 4 local measurements (2026-12-30, read-only public Finney; evidence in `output/snapshot-gate4-*.json`):
 at finalized block 9,833,941 (spec_version 604, 147 expected netuids) the light pin+build used 10 JSON-RPC

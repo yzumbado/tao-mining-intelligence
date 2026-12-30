@@ -79,7 +79,15 @@ accepted when `burn_share` is 0.99 or more. It writes `output/verify-deploy.md`.
 
 The agent sandbox cannot run these (no access to `~/.aws`); the user runs them and pastes the output.
 
-### Snapshot Spine v1 rollout (committed 5e16728, not deployed as of 2026-12-30)
+### Snapshot Spine v1 rollout (deployed 2026-12-30, mode=shadow)
+
+Bootstrap and deploy are complete. `CONFIG|SNAPSHOT_SPINE` mode=off was written with a conditional PutItem and
+read back before CDK deployed commit `d94afed` (stack `UPDATE_COMPLETE` 13:56:31 UTC; 10 alarms, 8
+EventInvokeConfigs, 144 legacy schedules). Config is `mode=shadow`. The first controller tick at 14:05 UTC
+completed in 6.963 s / 101 MB and wrote protocol snapshot `snap-20261230T14Z-b9833941` OBSERVED. Discovery at
+14:24 UTC published 0 liveness findings and `tao-pipeline-liveness` is OK. The first daily shadow attach is
+00:05 UTC on 2026-12-31. The full-pass, seal-tick and full publication measurement gates and two shadow
+cycles still precede cutover.
 
 Before deploying the fail-closed Snapshot Spine code, write `CONFIG|SNAPSHOT_SPINE` with `mode="off"` and the
 DESIGN 2.7 defaults, then read it back and confirm `mode=off`. Missing, malformed or unreadable config is an
@@ -97,17 +105,17 @@ first full tick wins `FULL_DAY#<date>` and only then deletes legacy `tao-subnet-
 to on after that date's shadow attach; wait for the next UTC date. Rollback needs no deploy: set `mode=off`,
 `on_since=null`, `force_legacy_reseed=true`; Discovery recreates every active subnet schedule and clears the
 flag after all succeed. Monitoring resumes through `PipelineLivenessFindings` (legacy ActiveSchedules < 50).
-The local Gate 3 suite is 1130 passed, including tests/unit/test_snapshot_remediation_contract.py,
+The local suite is 1130 passed, including tests/unit/test_snapshot_remediation_contract.py,
 tests/cdk/test_snapshot_remediation_stack.py, tests/unit/test_snapshot_review_r2_contract.py and
 tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback);
-the contract test enforces the <=12 light pin+build JSON-RPC call budget, but live re-measurement remains
-required.
+the contract test enforces the <=12 light pin+build JSON-RPC call budget and the production light tick
+measured 6.963 s / 101 MB. The full pass and full publication timing gates remain.
 Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
 
 Read-only local Gate 4 measurements: `.venv/bin/python scripts/snapshot_gate4_measure.py all` (or `light`,
 `worker`, `oldblock`). It uses public Finney and writes evidence to `output/snapshot-gate4-*.json`; it needs
-no AWS credentials and makes no writes. The AWS-dependent gates (seal tick, final publication timing,
-bootstrap config, shadow cycles) still require the operator terminal after deploy approval.
+no AWS credentials and makes no writes. The remaining live gates (full pass, seal tick, full publication
+timing, shadow cycles and cutover) are tracked in the handoff and `kb/snapshot-spine.md`.
 
 Manual path: `pytest tests/ -q`, `docker build -t test-imports lambda/`, `AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never`.
 

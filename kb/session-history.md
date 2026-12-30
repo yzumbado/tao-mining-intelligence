@@ -2,6 +2,23 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-30: Snapshot Spine v1 Gate 4 deployment (mode=shadow)
+
+- Wrote `CONFIG|SNAPSHOT_SPINE` mode=off with the DESIGN 2.7 defaults using a conditional PutItem, verified the
+  read-back through the production loader, and confirmed the deployed controller returned disabled.
+- Deployed commit `d94afed` with CDK. Stack TaoPipeline reached `UPDATE_COMPLETE` at 2026-12-30T13:56:31Z.
+  New controller/rule/ESM/IAM/alarm/lifecycle/budget are live; 10 alarms, 8 EventInvokeConfigs and 144 legacy
+  subnet schedules remain. Config was set atomically to shadow at about 13:59 UTC.
+- First controller tick at 14:05 UTC: 6.963 s, 101 MB, protocol snapshot `snap-20261230T14Z-b9833941` OBSERVED
+  (expected 0, 146 observed, protocol SHA verified), heartbeat complete.
+- Discovery at 14:24:24 UTC: 23.465 s, 213 MB, PipelineLivenessFindings 0, `tao-pipeline-liveness` alarm OK.
+- Deployed image bittensor 10.3.2 smoke: SN24 9.25 s, SN1 9.04 s, 196 MB; archive network metagraph read at
+  block 9,832,441 succeeded.
+- The 12:00 UTC catch-up cutoff had passed, so the first shadow attach is 00:05 UTC on 2026-12-31 and the
+  second at 00:05 UTC on 2027-01-01. Comparisons wait for the legacy baseline after each 06:00 UTC Finalizer.
+  Earliest cutover is 2027-01-02 00:05 UTC after two consecutive SHADOW_COMPLETE cycles and the remaining
+  full-pass, seal-tick and full publication measurement gates.
+
 ### Session 2026-12-30: Snapshot Spine v1 Gate 3 implementation and review remediation (local only)
 
 - Implemented the approved Revision 3 design behind CONFIG|SNAPSHOT_SPINE without production edits to tests/spec.
@@ -27,7 +44,8 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
   contract fixes; spec unchanged. Gate 3 was committed and pushed as `5e16728`. Revision-2 production changes cover latest_attempt PUBLISHED after
   publication, complete stable-view heal after S12 race, <=12 light pin+build RPC calls via shared pin
-  metadata, null pin timestamp rejection and fail-closed publication config helpers. No deploy or AWS write.
+  metadata, null pin timestamp rejection and fail-closed publication config helpers. No deploy or AWS write
+  during Gate 3; deployment followed in the Gate 4 entry above.
 - Gate 4 remains: bootstrap CONFIG|SNAPSHOT_SPINE mode=off read-back, R10.6 live measurement gate, real-SDK worker
   smoke and live-RPC smoke, two shadow cycles with automatic comparison/dry-run evidence, operator approval and
   CDK deploy. See kb/snapshot-spine.md.

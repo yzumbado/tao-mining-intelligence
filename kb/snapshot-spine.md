@@ -1,7 +1,8 @@
 # Snapshot Spine v1 (implementation notes)
 
 Source spec: `.kiro/specs/snapshot-spine-v1/` Revision 3 (REQUIREMENTS, DESIGN, STATE-MACHINE,
-TEST-CONTRACT). Status as of 2026-12-30: committed as `5e16728` and undeployed. Tests are committed with Gate 3.
+TEST-CONTRACT). Status as of 2026-12-30: the code is committed as `d94afed` and deployed to stack TaoPipeline
+(`UPDATE_COMPLETE` 13:56 UTC) in **shadow** mode. Tests are committed with Gate 3.
 
 ## What was added
 
@@ -114,11 +115,32 @@ netuids 0..146):
   auto-retry did not switch on the node's `UnknownBlock` wording, while an explicit
   `AsyncSubtensor(network="archive")` read did succeed.
 
-## Gate 4 remaining before cutover (AWS dependent)
+## Gate 4 deployment and shadow start (2026-12-30)
 
-Still to measure or decide: full pass over all expected netuids fits the collector 200 / processor 400
-invocation budget and the 5 h deadline (shadow run); seal/validation tick <=60 s; Finalizer full publication
-including the ~870-write compat path (~725 raw copies + 145 derived copies plus normal publication) fits
-120 s / 512 MB unchanged, else split/defer compat copies with documented rollback backfill. Then bootstrap
-CONFIG|SNAPSHOT_SPINE mode=off read-back, shadow accumulation (>=2 consecutive cycles with comparison and
-dry run), operator approval, CDK deploy (user terminal), and post-deploy validation.
+- Bootstrap mode=off with a conditional PutItem and read-back through the production loader; the deployed
+  controller returned `{"status":"disabled","mode":"off"}` when invoked manually. CDK deployed commit
+  `d94afed`; stack TaoPipeline is `UPDATE_COMPLETE` (13:56:31 UTC). The stack has 10 alarms, 8
+  EventInvokeConfigs and 144 legacy `tao-subnet-*` schedules.
+- Config switched to shadow at about 13:59 UTC. First scheduled tick at 14:05 UTC: 6.963 s, 101 MB, protocol
+  snapshot `snap-20261230T14Z-b9833941` OBSERVED (expected 0, 146 observed, S3 SHA matches the DDB record),
+  heartbeat written. This is the live light-build measurement.
+- Discovery at 14:24:24 UTC ran 23.465 s / 213 MB and published PipelineLivenessFindings 0; the liveness
+  alarm is OK. Deployed bittensor 10.3.2 worker smoke: SN24 9.25 s, SN1 9.04 s, 196 MB; archive network
+  metagraph read at block 9,832,441 succeeded.
+- Shadow cohort is [0,1,24,35,44,62,109]. The 12:00 UTC catch-up cutoff had already passed, so the first daily
+  shadow attach is 00:05 UTC on 2026-12-31, the second at 00:05 UTC on 2027-01-01. Comparisons wait for the
+  legacy baseline after the 06:00 UTC Finalizer; earliest cutover is 2027-01-02 00:05 UTC.
+
+## Gate 4 remaining before cutover
+
+- Full pass over all expected netuids (147 at the latest pin) fits the collector 200 / processor 400
+  invocation budget and the 5 h deadline. Shadow covers only 7 netuids, so this still needs its own
+  measurement.
+- Seal/validation tick <=60 s.
+- Finalizer full publication, including the ~870-write compatibility path (~725 raw copies + 145 derived
+  copies plus normal publication), fits 120 s / 512 MB unchanged. Otherwise split or defer compat copies
+  with documented rollback backfill. Shadow dry runs cover 7 netuids and do not measure this.
+- Two consecutive shadow cycles with a ready baseline comparison and shadow publication dry run.
+- Cutover at a 00:05 UTC attach window after the shadow gate: set mode=on before the tick, win FULL_DAY,
+  delete legacy schedules only then, publish at 06:00, verify, and run the post-deploy validators.
+- Rollback: mode=off, on_since=null, force_legacy_reseed=true.

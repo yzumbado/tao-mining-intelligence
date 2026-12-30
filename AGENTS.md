@@ -9,28 +9,34 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is `a54a682`, deployed 2026-12-26 03:28 UTC. 760 tests pass. It includes the data-quality,
-v440-v602 protocol collection, Phase 2 MinerBurned Incentive Burn, ranking size guard, the local
-realized-emission study (R3 deferred), and the Taostats validator. R2.7 passed: SN62 14.64 s / 229 MB,
-SN1 10.92 s / 266 MB under 30 s / 1024 MB; product sign-off was received. 60 non-default weights remain
-APR-unvalidated. Next is the Data Foundation v1 plan at `kb/data-readiness-improvement-plan-2026-12-25.md`.
-See the handoff, `kb/protocol-snapshot.md` and `.kiro/specs/realized-emission-2026-12/`.
+Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-30 13:56 UTC, deployed from
+`d94afed`) with `CONFIG|SNAPSHOT_SPINE` in **shadow** mode. The new `tao-snapshot-controller` hourly rule is
+live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
+`snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
+deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
+replacement `tao-pipeline-liveness` alarm is OK and 144 legacy subnet schedules remain. The previous
+production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1130 passed.
 
-Local Snapshot Spine v1 Gate 3 (2026-12-30, committed 5e16728, undeployed): the approved design in
-`.kiro/specs/snapshot-spine-v1/` is implemented in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`,
-the collector/processor/finalizer/discovery branches and `cdk/stacks/pipeline_stack.py`. Local suite is
-1130 passed after the Gate 3 code-review remediation, revision-2 re-review changes and Gate 4 R4.9 archive
-fallback hardening (latest_attempt PUBLISHED, complete S12 heal, <=12 light pin+build RPC calls, null pin
-timestamp rejection, fail-closed publication config, and primary-then-explicit-archive worker retry at the
-same pinned block). The new tests are tests/unit/test_snapshot_remediation_contract.py (50),
-tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
-tests/unit/test_snapshot_archive_fallback.py (12); six existing test files also carry test-author contract
-fixes committed with Gate 3; spec is unchanged. No deploy or AWS write was performed. Local Gate 4
-measurements pass for the light build (10 RPC calls, 6.9 s, 56.8 MB), the real-SDK worker (SN24 9.7 s,
-SN1 9.3 s, 195.5 MB) and archive old-block reads (primary pruned at 5 h; archive served state and v2 at
-concurrency 10). The worker now retries retryable primary read failures through an explicit
-AsyncSubtensor(network="archive") at the same pinned block. Next are the AWS-dependent gates, shadow, and
-cutover in `kb/snapshot-spine.md`.
+Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, config mode=shadow): the approved design in
+`.kiro/specs/snapshot-spine-v1/` is live in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`, the
+collector/processor/finalizer/discovery branches and `cdk/stacks/pipeline_stack.py`. The deployed Lambda image
+pins bittensor 10.3.2; real worker smoke there read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB, and the archive
+network read the old block. Local Gate 4 measurements pass for the light build (10 RPC calls, 6.88 s,
+56.8 MB), the real-SDK worker (SN24 9.68 s, SN1 9.33 s, 195.5 MB) and archive old-block reads (primary pruned
+at 5 h; archive served state and ten v2 calls at concurrency 10). Tests: tests/unit/test_snapshot_remediation_contract.py
+(50), tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
+tests/unit/test_snapshot_archive_fallback.py (12); six existing test files carry test-author contract fixes;
+spec unchanged.
+
+Next: shadow daily attach at 00:05 UTC on 2026-12-31 (today's 12:00 UTC catch-up cutoff had already passed when
+shadow was set), then a second at 00:05 UTC on 2027-01-01. Comparisons wait for the legacy baseline after each
+06:00 UTC Finalizer. The full 147-netuid pass, seal tick and full Finalizer ~870-write publication gate still
+need measurement; shadow covers only the 7-netuid cohort. Earliest cutover is 2027-01-02 00:05 UTC if those
+gates and two consecutive shadow cycles pass. See `kb/snapshot-spine.md` and the handoff.
+
+Prior a54a682 context retained: R2.7 passed (SN62 14.64 s / 229 MB, SN1 10.92 s / 266 MB under 30 s / 1024 MB),
+60 non-default weights remain APR-unvalidated, and the Data Foundation v1 plan is at
+`kb/data-readiness-improvement-plan-2026-12-25.md`.
 
 ## Rules
 1. **Do not deploy, commit or push without the user's approval.** Approval can cover a named batch.
