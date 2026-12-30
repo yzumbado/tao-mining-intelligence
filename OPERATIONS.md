@@ -97,9 +97,11 @@ first full tick wins `FULL_DAY#<date>` and only then deletes legacy `tao-subnet-
 to on after that date's shadow attach; wait for the next UTC date. Rollback needs no deploy: set `mode=off`,
 `on_since=null`, `force_legacy_reseed=true`; Discovery recreates every active subnet schedule and clears the
 flag after all succeed. Monitoring resumes through `PipelineLivenessFindings` (legacy ActiveSchedules < 50).
-The local Gate 3 suite is 1118 passed, including tests/unit/test_snapshot_remediation_contract.py,
-tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py; the contract
-test enforces the <=12 light pin+build JSON-RPC call budget, but live re-measurement remains required.
+The local Gate 3 suite is 1130 passed, including tests/unit/test_snapshot_remediation_contract.py,
+tests/cdk/test_snapshot_remediation_stack.py, tests/unit/test_snapshot_review_r2_contract.py and
+tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback);
+the contract test enforces the <=12 light pin+build JSON-RPC call budget, but live re-measurement remains
+required.
 Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
 
 Read-only local Gate 4 measurements: `.venv/bin/python scripts/snapshot_gate4_measure.py all` (or `light`,

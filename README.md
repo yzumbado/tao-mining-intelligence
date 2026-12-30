@@ -28,7 +28,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 New modules live in `lambda/src/snapshot/` plus `lambda/src/snapshot_controller/`; CDK adds the hourly
 `tao-snapshot-controller` Lambda and rule, collection-queue ESM, IAM, alarm swap to `tao-pipeline-liveness`,
 lifecycle split (snapshot-raw/ 90 d, snapshots/ 180 d) and budget cap 26. Local suite after the Gate 3
-code-review remediation, revision-2 re-review changes and test-author contract fixes: 1118 passed. The review fixed real bittensor 10.5.0
+code-review remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening and test-author contract fixes: 1130 passed. The review fixed real bittensor 10.5.0
 worker calls, Timestamp.Now pin reads,
 NetworksAdded active-set reads, shadow evidence wiring, HTML/CloudFront publication, controller CloudWatch
 IAM, the S12 pointer guard, on-mode history writes, sealing status, strict fail-closed config, and pin/read
@@ -66,7 +66,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (deployed a54a682 had 760 passing; local Snapshot Spine tree is 1118 passed after review remediation)
+# Run tests (deployed a54a682 had 760 passing; local Snapshot Spine tree is 1130 passed after review remediation)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)

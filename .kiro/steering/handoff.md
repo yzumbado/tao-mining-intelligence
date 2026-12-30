@@ -62,10 +62,11 @@ by production changes):
   rebuild deterministically and verify sha; DLQ repair sends the standard snapshot_subnet_dlq body; Discovery
   validates config before budget/chain/state writes.
 
-Test state after remediation and revision-2 re-review changes: 1118 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=
-/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q`). Three new remediation test files are now present:
-tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
-tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry test-author
+Test state after remediation, revision-2 re-review changes and Gate 4 R4.9 archive fallback hardening:
+1130 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q`).
+Four new test files are present: tests/unit/test_snapshot_remediation_contract.py (50),
+tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
+tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
 contract fixes (committed with Gate 3: tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py).
 The spec directory is unchanged. Revision-2 production changes: latest_attempt.state is updated to PUBLISHED
@@ -77,15 +78,12 @@ Timestamp.Now pin is rejected and missing snapshot block_timestamp is a validati
 helpers fail closed instead of defaulting to 26 h. Gate 3 was committed and pushed as `5e16728`; no deploy or
 AWS write was performed.
 
-Gate 4 before cutover remains: bootstrap CONFIG|SNAPSHOT_SPINE mode=off with explicit defaults and read-back;
-live measurement gate R10.6 (light build <=60 s / 256 MB and <=12 JSON-RPC calls, enforced by the RPC-count
-test and still requiring live re-measurement; full pass over the current expected set 147 netuids (0..146 at
-block 9,833,941) fits collector 200 / processor 400 and the 5 h deadline; SN24 and a normal worker <=30 s /
-1024 MB; seal/validation tick <=60 s; v2 at a >=5 h old block without 429 at concurrency 10; state readable at
-a >=5 h old block via primary then archive; Finalizer full ~870-write compat path fits 120 s / 512 MB
-unchanged); real-SDK worker smoke test against bittensor 10.5.0; live-RPC smoke test for corrected
-active-netuid and Timestamp.Now reads; >=2 consecutive shadow cycles with automatically produced
-comparison/dry-run evidence; operator approval and user-terminal CDK deploy. Rollback: mode=off, on_since=null,
+Gate 4 still requires the AWS-dependent steps: bootstrap CONFIG|SNAPSHOT_SPINE mode=off with explicit defaults
+and read-back; full pass over the current expected set 147 netuids (0..146 at block 9,833,941) within the
+collector 200 / processor 400 invocation budget and the 5 h deadline; seal/validation tick <=60 s; Finalizer
+full ~870-write compat path <=120 s / 512 MB unchanged (else split/defer with documented rollback backfill);
+>=2 consecutive shadow cycles with automatically produced comparison/dry-run evidence; operator approval and
+user-terminal CDK deploy; then post-deploy validation. Rollback: mode=off, on_since=null,
 force_legacy_reseed=true.
 
 Gate 4 local measurements (2026-12-30, read-only public Finney; evidence in `output/snapshot-gate4-*.json`):
@@ -94,10 +92,13 @@ calls, 6.88 s and 56.8 MB with no validation findings, and the required-presence
 0 sparse (weights absent, burn not_applicable, v2 root weights present). The real bittensor 10.5.0 worker
 read SN24 in 9.68 s and SN1 in 9.33 s at 195.5 MB with all five families and no quality flags. At the
 1,500-block-old block 9,832,441 the primary had already discarded state (`UnknownBlock`) while the archive
-served Timestamp.Now and all ten concurrent v2 calls with no 429. The worker currently reads primary only;
-R4.9's archive re-read is optional and is not implemented, so a late retry after primary pruning would end
-BLOCK_UNAVAILABLE. Decision needed before cutover. bittensor's `archive_endpoints` auto-retry did not trigger
-on the node's UnknownBlock wording; explicit `AsyncSubtensor(network="archive")` reads succeeded.
+served Timestamp.Now and all ten concurrent v2 calls with no 429. R4.9 archive fallback is now implemented as
+a Gate 4 hardening change: the worker tries primary `AsyncSubtensor()` first, and on a retryable primary read
+failure retries the same pinned block number/hash through explicit `AsyncSubtensor(network="archive")`;
+terminal protocol errors and BLOCK_PIN_VIOLATION do not fall back or re-pin, primary success makes no archive
+connection, and if both fail the existing retry/dead-letter path records BLOCK_UNAVAILABLE. bittensor's
+`archive_endpoints` auto-retry did not trigger on the node's UnknownBlock wording, while explicit
+`AsyncSubtensor(network="archive")` reads succeeded.
 
 ## Who Is the User
 

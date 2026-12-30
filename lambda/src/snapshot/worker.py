@@ -445,8 +445,22 @@ async def fetch_subnet(pin, netuid: int, snapshot: dict, payload: dict,
     record["gate_state"] = payload.get("gate_state") or {}
     if AsyncSubtensor is None:
         raise RuntimeError("bittensor AsyncSubtensor unavailable")
-    async with AsyncSubtensor() as sub:
-        return await _fetch_docs(sub, pin, snapshot, netuid, record)
+    try:
+        async with AsyncSubtensor() as sub:
+            return await _fetch_docs(sub, pin, snapshot, netuid, record)
+    except (TerminalProtocolError, BlockPinError, NonRetryableError):
+        raise
+    except Exception as primary_exc:
+        # R4.9: a retryable primary read failure (for example UnknownBlock
+        # after lite-state pruning) retries the same pinned block through an
+        # explicit archive connection. Never re-pin and never catch
+        # asyncio.CancelledError (BaseException).
+        logger.warning(
+            "Primary snapshot read failed for SN%s at block %s: %s; "
+            "retrying explicit archive at the same pin",
+            netuid, pin.number, primary_exc)
+        async with AsyncSubtensor(network="archive") as sub:
+            return await _fetch_docs(sub, pin, snapshot, netuid, record)
 
 
 def _canonical_doc_bytes(doc: dict) -> bytes:

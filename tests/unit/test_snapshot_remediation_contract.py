@@ -42,7 +42,8 @@ class RealShapeSubtensor:
 
     def __init__(self, *, storage_values=None, storage_raises=None,
                  metagraph_block_delta=0, weights_v2=None, v2_raises=None,
-                 metagraph_raises=False, delegate_raises=False):
+                 metagraph_raises=False, delegate_raises=False,
+                 hyperparameters_raises=False, price_raises=False):
         self.calls = []
         self.constructor_calls = []
         self.storage_values = dict(fac.FakeSubtensor.ALLOWED_STORAGE_VALUES)
@@ -52,6 +53,8 @@ class RealShapeSubtensor:
         self.metagraph_block_delta = metagraph_block_delta
         self.metagraph_raises = metagraph_raises
         self.delegate_raises = delegate_raises
+        self.hyperparameters_raises = hyperparameters_raises
+        self.price_raises = price_raises
         self.weights_v2 = copy.deepcopy(weights_v2) if weights_v2 is not None else (
             copy.deepcopy(fac.FakeSubtensor().weights_v2))
         self.v2_raises = v2_raises or {}
@@ -77,6 +80,8 @@ class RealShapeSubtensor:
                                          block_hash=None, reuse_block=False):
         self.calls.append(("hyperparameters", {"netuid": netuid, "block": block,
                                                "block_hash": block_hash}))
+        if self.hyperparameters_raises:
+            raise RuntimeError("hyperparameters unavailable")
         return SimpleNamespace(
             immunity_period=7200, tempo=360, max_validators=64,
             min_allowed_weights=1, activity_cutoff=5000, max_weight_limit=65535,
@@ -90,6 +95,8 @@ class RealShapeSubtensor:
                                reuse_block=False):
         self.calls.append(("price", {"netuid": netuid, "block": block,
                                      "block_hash": block_hash}))
+        if self.price_raises:
+            raise RuntimeError("price unavailable")
         return 0.05
 
     async def get_delegate_take(self, hotkey_ss58: str, block=None,
@@ -142,11 +149,18 @@ class RealShapeSubtensorWithV2Method(RealShapeSubtensor):
         return self.weights_v2.get(int(netuid))
 
 
-def _install_real_subtensor(monkeypatch, fake):
+def _install_real_subtensor(monkeypatch, fake, archive_fake=None):
     import importlib
     import bittensor
 
     def factory(*args, **kwargs):
+        network = kwargs.get("network")
+        if network is None and args and args[0] == "archive":
+            network = "archive"
+        if network == "archive":
+            target = archive_fake if archive_fake is not None else fake
+            target.constructor_calls.append((args, dict(kwargs)))
+            return target
         assert args == () and kwargs == {}, (
             "real bittensor AsyncSubtensor must be constructed without pin args")
         fake.constructor_calls.append((args, kwargs))
@@ -173,8 +187,8 @@ def _seed_no_raw(aws, *, netuid=1, root_sparse=False, netuids=(0, 1, 2)):
     return record, payload
 
 
-def _run_worker_real(aws, monkeypatch, fake, netuid=1):
-    _install_real_subtensor(monkeypatch, fake)
+def _run_worker_real(aws, monkeypatch, fake, netuid=1, archive_fake=None):
+    _install_real_subtensor(monkeypatch, fake, archive_fake=archive_fake)
     from src.subnet_collector import handler
     event = fac.sqs_event(aws.sqs, aws.queue_urls["tao-collection"],
                           fac.sqs_work_body(fac.SNAPSHOT_ID, netuid))

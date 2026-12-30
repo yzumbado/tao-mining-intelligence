@@ -75,10 +75,11 @@ write is pointer-guarded; on-mode history writes, sealing status, strict fail-cl
 handling, deterministic market history, briefing alerts, scoped IAM, consistent reads, stronger validation and
 publication inputs rebuild are in place. The metrics.py formula edit was reverted.
 
-Full local test suite after remediation and revision-2 re-review changes: 1118 passed, 2 warnings with
-JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q. The three new test files are
-tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3) and
-tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry test-author
+Full local test suite after remediation, revision-2 re-review changes and Gate 4 R4.9 archive fallback
+hardening: 1130 passed, 2 warnings with JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
+.venv/bin/pytest tests/ -q. The four new test files are tests/unit/test_snapshot_remediation_contract.py (50),
+tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
+tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
 contract fixes committed with Gate 3 (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py); the
 spec directory is unchanged. Revision-2 production changes: latest_attempt.state PUBLISHED after publication,
@@ -103,10 +104,15 @@ netuids 0..146):
 - Old block 9,832,441 (1,500 blocks, about 5 h, back): the primary returned `UnknownBlock: State already
   discarded`; the archive (`archive.chain.opentensor.ai`) served `Timestamp.Now` and all ten concurrent
   v2 calls in 0.685 s with no 429. Archive availability passes; primary retention is below 5 h at this head.
-- Risk for the cutover decision: the worker reads the primary only (`AsyncSubtensor()`), so a late retry
-  after primary pruning ends `BLOCK_UNAVAILABLE`. R4.9 makes the archive re-read optional; an explicit
-  archive-network fallback is not implemented. bittensor's `archive_endpoints` auto-retry did not switch on
-  the node's `UnknownBlock` wording, while an explicit `AsyncSubtensor(network="archive")` read did succeed.
+- R4.9 archive fallback (Gate 4 hardening, implemented): the worker tries the primary `AsyncSubtensor()` and,
+  on a retryable primary read failure (metagraph/storage/delegate/hyperparameters/price/v2 exceptions),
+  retries the same pinned block number and block hash through explicit `AsyncSubtensor(network="archive")`.
+  Terminal protocol errors (PROTOCOL_RECORD_MISSING, EMISSION_WEIGHTS_MISSING, PROTOCOL_BURN_MISSING) construct
+  neither primary nor archive; a metagraph block-pin violation never re-pins and becomes BLOCK_PIN_VIOLATION;
+  primary success makes no archive connection; both failing follows the existing retry/dead-letter path
+  (BLOCK_UNAVAILABLE); no all-subnet calls are made in either connection. bittensor's `archive_endpoints`
+  auto-retry did not switch on the node's `UnknownBlock` wording, while an explicit
+  `AsyncSubtensor(network="archive")` read did succeed.
 
 ## Gate 4 remaining before cutover (AWS dependent)
 
@@ -115,5 +121,4 @@ invocation budget and the 5 h deadline (shadow run); seal/validation tick <=60 s
 including the ~870-write compat path (~725 raw copies + 145 derived copies plus normal publication) fits
 120 s / 512 MB unchanged, else split/defer compat copies with documented rollback backfill. Then bootstrap
 CONFIG|SNAPSHOT_SPINE mode=off read-back, shadow accumulation (>=2 consecutive cycles with comparison and
-dry run), the archive-fallback decision, operator approval, CDK deploy (user terminal), and post-deploy
-validation.
+dry run), operator approval, CDK deploy (user terminal), and post-deploy validation.

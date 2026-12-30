@@ -858,12 +858,23 @@ class FakeMetagraph:
         self.validator_permit = [i == n - 1 for i in range(n)]
 
 
-def install_fake_subtensor(monkeypatch, fake: FakeSubtensor):
+def install_fake_subtensor(monkeypatch, fake: FakeSubtensor, archive_fake=None):
     """Patch the AsyncSubtensor factories used by collector/worker modules."""
     import importlib
     import bittensor
 
     def factory(*args, **kwargs):
+        network = kwargs.get("network")
+        if network is None and args and args[0] == "archive":
+            network = "archive"
+        if network == "archive":
+            target = archive_fake if archive_fake is not None else fake
+            calls = getattr(target, "archive_constructor_calls", None)
+            if calls is None:
+                calls = []
+                target.archive_constructor_calls = calls
+            calls.append((args, dict(kwargs)))
+            return target
         fake.init_kwargs.update(kwargs)
         fake.init_kwargs["_args"] = args
         return fake
