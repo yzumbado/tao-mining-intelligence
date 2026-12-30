@@ -56,8 +56,11 @@ def test_snapshot_paths_are_snapshot_scoped():
     )
     for key in keys:
         assert key.startswith(("snapshots/" + SNAPSHOT_ID, "snapshot-raw/" + SNAPSHOT_ID))
-        assert not re.search(r"20\d{2}-\d{2}-\d{2}", key)
-        assert not re.search(r"20\d{6}", key)
+        # The required snapshot id embeds the cycle key, so date digits inside
+        # SNAPSHOT_ID are legitimate. No *separate* date segment may be added.
+        suffix = key.replace(SNAPSHOT_ID, "")
+        assert not re.search(r"20\d{2}-\d{2}-\d{2}", suffix)
+        assert not re.search(r"20\d{6}", suffix)
     assert ids.protocol_key(SNAPSHOT_ID) == f"snapshots/{SNAPSHOT_ID}/protocol.json.gz"
     assert ids.manifest_key(SNAPSHOT_ID) == f"snapshots/{SNAPSHOT_ID}/manifest.json"
     assert ids.validation_key(SNAPSHOT_ID) == f"snapshots/{SNAPSHOT_ID}/validation.json"

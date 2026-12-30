@@ -79,6 +79,29 @@ accepted when `burn_share` is 0.99 or more. It writes `output/verify-deploy.md`.
 
 The agent sandbox cannot run these (no access to `~/.aws`); the user runs them and pastes the output.
 
+### Snapshot Spine v1 rollout (implemented locally, not deployed as of 2026-12-30)
+
+Before deploying the fail-closed Snapshot Spine code, write `CONFIG|SNAPSHOT_SPINE` with `mode="off"` and the
+DESIGN 2.7 defaults, then read it back and confirm `mode=off`. Missing, malformed or unreadable config is an
+error after bootstrap, never off. Bootstrap is not part of the CDK deploy.
+
+After deploy: `tao-snapshot-controller` runs hourly at minute 5 UTC with target retry 0 (cap 26/day, 60 s,
+256 MB). The existing `tao-collection` queue feeds the collector as the snapshot work queue. Discovery
+publishes `PipelineLivenessFindings` hourly in all valid modes and refreshes `data/snapshot_status.json`;
+the alarm is `tao-pipeline-liveness` (replaces `tao-schedules-low`), with the same 10-alarm limit.
+
+Operator rollout: set `mode=shadow` for the expanded cohort (default [0,1,24,35,44,62,109]); require at
+least two consecutive `SHADOW_COMPLETE` snapshots plus a ready baseline comparison and shadow publication dry
+run. Set `mode=on` before the UTC date's attach tick (00:05 or a same-date catch-up before 12:00); the
+first full tick wins `FULL_DAY#<date>` and only then deletes legacy `tao-subnet-*` schedules. Do not switch
+to on after that date's shadow attach; wait for the next UTC date. Rollback needs no deploy: set `mode=off`,
+`on_since=null`, `force_legacy_reseed=true`; Discovery recreates every active subnet schedule and clears the
+flag after all succeed. Monitoring resumes through `PipelineLivenessFindings` (legacy ActiveSchedules < 50).
+The local Gate 3 suite is 1118 passed, including tests/unit/test_snapshot_remediation_contract.py,
+tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py; the contract
+test enforces the <=12 light pin+build JSON-RPC call budget, but live re-measurement remains required.
+Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
+
 Manual path: `pytest tests/ -q`, `docker build -t test-imports lambda/`, `AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never`.
 
 ### Teardown (removes everything except DynamoDB and data bucket)

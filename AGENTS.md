@@ -16,6 +16,18 @@ SN1 10.92 s / 266 MB under 30 s / 1024 MB; product sign-off was received. 60 non
 APR-unvalidated. Next is the Data Foundation v1 plan at `kb/data-readiness-improvement-plan-2026-12-25.md`.
 See the handoff, `kb/protocol-snapshot.md` and `.kiro/specs/realized-emission-2026-12/`.
 
+Local Snapshot Spine v1 Gate 3 (2026-12-30, uncommitted and undeployed): the approved design in
+`.kiro/specs/snapshot-spine-v1/` is implemented in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`,
+the collector/processor/finalizer/discovery branches and `cdk/stacks/pipeline_stack.py`. Local suite is
+1118 passed after the Gate 3 code-review remediation and revision-2 re-review changes (latest_attempt state
+PUBLISHED after publication, complete stable-view heal after an S12 pointer race, <=12 light pin+build RPC
+calls via shared pin metadata, null pin timestamp rejection, fail-closed publication config helper). The new
+remediation tests are tests/unit/test_snapshot_remediation_contract.py (50),
+tests/cdk/test_snapshot_remediation_stack.py (3) and tests/unit/test_snapshot_review_r2_contract.py (5);
+six existing test files also carry uncommitted test-author contract fixes; spec is unchanged. No deploy,
+commit, push or AWS write was performed. Next gate is the pre-cutover live measurement gate, real-SDK worker
+smoke and shadow/cutover steps in `kb/snapshot-spine.md`.
+
 ## Rules
 1. **Do not deploy, commit or push without the user's approval.** Approval can cover a named batch.
 2. **The agent sandbox cannot use AWS** (`~/.aws` is unreadable and this is not an Isengard account). The user runs

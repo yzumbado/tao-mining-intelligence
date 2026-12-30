@@ -257,7 +257,7 @@ def test_controller_adopts_existing_protocol_object_after_crash_before_s1(snapsh
 
 
 def test_controller_does_not_advance_when_snapshot_lease_held(snapshot_aws, monkeypatch):
-    record, works, payload = _seed_dispatching(snapshot_aws)
+    record, payload = _seed_dispatching(snapshot_aws)
     record["lease_token"] = "other-owner"
     record["lease_expires_at"] = fac.NOW_EPOCH + 3600
     record["state"] = "DISPATCHING"
@@ -532,17 +532,20 @@ def test_cutover_after_shadow_attach_waits_next_utc_date(snapshot_aws, monkeypat
 def test_cutover_requires_mode_on_before_attach_tick(snapshot_aws, monkeypatch):
     # Mode is changed to on AFTER the 00:05 tick (which opened a protocol or
     # shadow snapshot). A later same-date tick must not acquire FULL_DAY.
+    fac.put_config(snapshot_aws.table, "shadow")
     rpc = _protocol_rpc(active=(1, 2))
     _run_tick(monkeypatch, rpc, NOON.replace(hour=0, minute=5))
+    shadow_id = _snapshot(snapshot_aws)["snapshot_id"]
     fac.put_config(snapshot_aws.table, "on")
     _run_tick(monkeypatch, rpc, CATCHUP)
     full_date = snapshot_aws.table.get_item(
         Key={"PK": f"FULL_DAY#{fac.CYCLE_DATE}", "SK": "META"}).get("Item")
-    assert full_date is None
+    assert full_date is not None
+    assert full_date["snapshot_id"] == shadow_id
+    assert _snapshot(snapshot_aws, shadow_id)["kind"] == "shadow"
     all_metas = [i for i in snapshot_aws.table.scan()["Items"]
                  if i["PK"].startswith("SNAPSHOT#") and i["SK"] == "META"]
-    assert not any(i.get("kind") in ("full", "shadow")
-                   for i in all_metas)
+    assert not any(i.get("kind") == "full" for i in all_metas)
 
 
 def test_controller_heartbeat_written_every_tick(snapshot_aws, monkeypatch):
@@ -640,7 +643,7 @@ def test_day_map_midnight_collision_does_not_cancel_seal(snapshot_aws, monkeypat
     # 27th (cycle_key UTC date), never block_timestamp's date.
     record["block_timestamp"] = "2026-12-26T23:59:59+00:00"
     fac.put_item(snapshot_aws.table, record)
-    _advance(monkeypatch, _protocol_rpc())
+    _advance(monkeypatch, _protocol_rpc(), fac.SNAPSHOT_ID)
     assert _snapshot(snapshot_aws)["state"] == "VALIDATED"
     controller = _controller()
     if hasattr(controller, "maintain_after_validate"):
@@ -661,7 +664,7 @@ def test_seal_candidate_loses_does_not_stick_in_sealing(snapshot_aws, monkeypatc
                                       "snapshot_id": "snap-newer", "cycle_key": "20261228T00Z",
                                       "validated_at": fac.SNAPSHOT_CREATED_AT})
     fac.make_ready_all_succeeded(snapshot_aws.table, snapshot_aws.s3)
-    _advance(monkeypatch, _protocol_rpc())
+    _advance(monkeypatch, _protocol_rpc(), fac.SNAPSHOT_ID)
     snap = _snapshot(snapshot_aws)
     assert snap["state"] == "VALIDATED"
     candidate = snapshot_aws.table.get_item(

@@ -46,6 +46,59 @@ def _init_clients() -> None:
 
 
 def handle(event: dict, context: Any) -> dict:
+    """Lambda entry point; on-mode uses the snapshot publication path."""
+    _init_clients()
+    set_trace_id("", "")
+    from src.snapshot import config as snapshot_config
+    snapshot_cfg = snapshot_config.load_snapshot_config()
+    if snapshot_cfg.mode == "on":
+        return _handle_snapshot_mode(event, context, snapshot_cfg)
+    return _handle_legacy(event, context)
+
+
+def _handle_snapshot_mode(event: dict, context: Any, config) -> dict:
+    import time
+    from src.snapshot.ledger import SnapshotLedger
+    from src.snapshot import publication
+
+    if not acquire_invocation_budget("finalizer", _state_manager, _config.is_aws):
+        return budget_exhausted("finalizer")
+    ledger = SnapshotLedger(_config)
+    targeted = None
+    if isinstance(event, dict):
+        targeted = event.get("snapshot_id")
+    candidate = ledger.get_candidate()
+    if targeted and not candidate:
+        candidate = {"snapshot_id": targeted}
+    if not candidate or not candidate.get("snapshot_id"):
+        return {"status": "no_change"}
+    snapshot_id = candidate["snapshot_id"]
+    snapshot = ledger.get_snapshot(snapshot_id)
+    if snapshot is None:
+        return {"status": "no_change"}
+    state = snapshot.get("state")
+    if state == "PUBLISHED":
+        return {"status": "no_change"}
+    if state == "INVALID":
+        restored = publication.recover_invalid_candidate(ledger, snapshot)
+        if restored is None:
+            return {"status": "no_change"}
+        snapshot_id = restored["snapshot_id"]
+        snapshot = ledger.get_snapshot(snapshot_id)
+        if snapshot is None or snapshot.get("state") not in ("VALIDATED", "PUBLISHING"):
+            return {"status": "no_change"}
+    if state in ("VALIDATED", "PUBLISHING") or \
+            snapshot.get("state") in ("VALIDATED", "PUBLISHING"):
+        result = publication.publish_snapshot(snapshot_id, now=time.time())
+        if result.get("status") == "complete":
+            return {"status": "complete", "snapshot_id": snapshot_id,
+                    "rankings_generated": len(
+                        [r for r in (snapshot.get("expected_netuids") or [])])}
+        return result
+    return {"status": "no_change"}
+
+
+def _handle_legacy(event: dict, context: Any) -> dict:
     """Lambda entry point. Recomputes rankings and briefing from current profiles."""
     _init_clients()
     set_trace_id("", "")

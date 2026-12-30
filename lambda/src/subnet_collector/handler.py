@@ -70,10 +70,7 @@ async def _async_handle(event: dict, context: Any) -> dict:
     _init_clients()
     set_trace_id("", "")
 
-    if not acquire_invocation_budget("collector", _state_manager, _config.is_aws):
-        return budget_exhausted("collector")
-
-    # Parse event — supports both SQS trigger and direct Lambda invoke
+    # Parse event BEFORE budget — supports both SQS trigger and direct invoke
     try:
         if "Records" in event:
             # SQS trigger (legacy orchestrator path)
@@ -82,6 +79,25 @@ async def _async_handle(event: dict, context: Any) -> dict:
         else:
             # Direct invoke (EventBridge Scheduler path)
             body = event
+        if isinstance(body, str):
+            body = json.loads(body)
+    except (json.JSONDecodeError, IndexError, TypeError) as e:
+        logger.error(f"Failed to parse event: {e}")
+        return {"status": "error", "error": f"malformed event: {e}"}
+
+    # Snapshot Spine mode gate / branch happens before budget and chain.
+    from src.snapshot import config as snapshot_config
+    snapshot_cfg = snapshot_config.load_snapshot_config()
+    if isinstance(body, dict) and body.get("snapshot_id"):
+        from src.snapshot import worker
+        return await worker.handle_snapshot_work(body, context, config=snapshot_cfg)
+    if snapshot_cfg.mode == "on":
+        return {"status": "legacy_path_disabled", "mode": "on"}
+
+    if not acquire_invocation_budget("collector", _state_manager, _config.is_aws):
+        return budget_exhausted("collector")
+
+    try:
         netuid = body["netuid"]
         date = body.get("date", datetime.now(timezone.utc).strftime("%Y-%m-%d"))
         cycle_id = body.get("cycle_id", date)

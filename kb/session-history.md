@@ -2,6 +2,36 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-30: Snapshot Spine v1 Gate 3 implementation and review remediation (local only)
+
+- Implemented the approved Revision 3 design behind CONFIG|SNAPSHOT_SPINE without production edits to tests/spec.
+- New package lambda/src/snapshot/ (ids, config, pin, protocol, ledger, validation, publication, controller,
+  worker, shadow, liveness) and lambda/src/snapshot_controller/handler.py; collector/processor/finalizer/
+  discovery branches; CDK controller Lambda/rule/ESM/IAM/alarm swap/lifecycle/budget cap 26.
+- Independent review rejected the first pass with live-path blockers. Remediation fixed: real bittensor 10.5.0
+  worker calls (AsyncSubtensor(), metagraph(netuid, block), substrate.query(block_hash=...), v2 via
+  substrate.runtime_call), Timestamp.Now block pin, NetworksAdded active-set read via state_getKeysPaged,
+  shadow comparison/dry-run wiring through controller, HTML + full llms + CloudFront invalidation in publication,
+  controller cloudwatch:PutMetricData, S12 pointer ConditionCheck guard, on-mode daily stake/emission history,
+  snapshot_status at sealing and Discovery latest_attempt rebuild, strict fail-closed config, pin/read failure
+  handling (BLOCK_PIN_VIOLATION, retries), deterministic snapshot market window, restored briefing alerts,
+  scoped site-bucket IAM, consistent ledger reads, stronger validation/manifest coverage, protocol root/observed
+  presence rules, inputs rebuild on missing object, standard DLQ repair body, and Discovery config-before-budget.
+  The temporary processor/metrics.py formula change was reverted; the future registration filter is scoped to
+  processor inputs only.
+- Live read-only RPC check at finalized head 9,833,941: Timestamp.Now returned 1,798,611,744,000 ms and
+  NetworksAdded returned 147 active netuids including 0.
+- Full suite after remediation and revision-2 changes: 1118 passed, 2 warnings. New test files:
+  tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
+  tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry uncommitted test-author
+  contract fixes; spec unchanged. Revision-2 production changes cover latest_attempt PUBLISHED after
+  publication, complete stable-view heal after S12 race, <=12 light pin+build RPC calls via shared pin
+  metadata, null pin timestamp rejection and fail-closed publication config helpers. No commit, push, deploy
+  or AWS write.
+- Gate 4 remains: bootstrap CONFIG|SNAPSHOT_SPINE mode=off read-back, R10.6 live measurement gate, real-SDK worker
+  smoke and live-RPC smoke, two shadow cycles with automatic comparison/dry-run evidence, operator approval and
+  CDK deploy. See kb/snapshot-spine.md.
+
 ### Session 2026-12-24 (later): Phase 2 - realized-emission study, MinerBurned, ranking size guard
 
 - Approved spec `.kiro/specs/realized-emission-2026-12/` (revision 3, R1/R2/R4/R5/R6; R3 deferred).

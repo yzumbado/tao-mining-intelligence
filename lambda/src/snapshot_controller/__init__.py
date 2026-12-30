@@ -1,0 +1,1 @@
+"""Snapshot controller Lambda package."""

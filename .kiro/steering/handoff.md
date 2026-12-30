@@ -4,6 +4,89 @@ inclusion: always
 
 # Agent Handoff: TAO Mining Intelligence Pipeline
 
+## Snapshot Spine v1 Gate 3 implementation and review remediation (2026-12-30, local only, NOT deployed)
+
+The approved Revision 3 Snapshot Spine design (`.kiro/specs/snapshot-spine-v1/`) is implemented locally,
+uncommitted and undeployed. New modules: `lambda/src/snapshot/` (ids, config, pin, protocol, ledger,
+validation, publication, controller, worker, shadow, liveness) plus `lambda/src/snapshot_controller/handler.py`.
+Handler branches: collector worker, processor snapshot branch, finalizer candidate publication, Discovery
+liveness/status refresh and rollback reseed. CDK: `tao-snapshot-controller` (60 s / 256 MB / ARM64, no
+reserved concurrency, retry_attempts 0), hourly rule cron(5 * * * ? *) with target RetryPolicy 0,
+`tao-collection` ESM batch 1 to the collector, queue/DLQ and schedule IAM (ListSchedules on the schedule-group
+ARN, DeleteSchedule on schedule/default/tao-subnet-*), alarm swap `tao-schedules-low` -> `tao-pipeline-liveness`
+(PipelineLivenessFindings, Maximum, 1 h, threshold 1, TreatMissingData breaching), lifecycle split
+snapshot-raw/ 90 d and snapshots/ 180 d, budget `snapshot_controller` 26, and namespace-conditioned
+`cloudwatch:PutMetricData` on the controller. Worst-case CDK total remains 375,720 GB-s, alarms stay 10,
+EventInvokeConfigs = 8.
+
+Gate 3 independent code review remediation (all production code, CDK and docs updated; tests/spec not edited
+by production changes):
+- C1 worker real bittensor 10.5.0 API: `AsyncSubtensor()` with no pin args; `metagraph(netuid, block=pin.number)`
+  with returned-block assertion; `substrate.query(..., block_hash=pin.hash)` without the unsupported `block`
+  kwarg; v2 through `substrate.runtime_call('SubnetInfoRuntimeApi','get_subnet_emission_weights_v2',[netuid],
+  block_hash=pin.hash)` when the SDK method is absent. Storage read failures raise and are retried/dead-lettered;
+  metagraph block mismatch raises terminal BLOCK_PIN_VIOLATION; v2 exceptions are retryable (only a completed
+  None uses the fallback).
+- C2 controller active set read via `SubtensorModule.NetworksAdded` (`state_getKeysPaged` in the JSON-RPC
+  client / `get_all_subnets_netuid` on the SDK), replacing the nonexistent runtime method. Live read-only check
+  at finalized head 9,833,941 returned 147 active netuids including 0.
+- C3 block timestamp via `Timestamp.Now` storage at the pinned hash (pin, protocol object, snapshot record);
+  live check returned timestamp 1,798,611,744,000 ms. Header timestamp is no longer assumed.
+- H1 shadow comparison and publication dry run are wired from controller sealing/sweep via a SNAPSHOT_SHADOW
+  latest marker; dry run uses the same frozen publication inputs and comparison includes ranking output and
+  legacy baseline wait; no pointer/candidate/site writes.
+- H2 snapshot publication refreshes HTML pages (index, rankings, briefing, strategy), full legacy llms.txt,
+  and one CloudFront `/*` invalidation after PUBLISHED; stable JSON metadata remains last.
+- H3 controller has namespace-conditioned cloudwatch:PutMetricData and still publishes ConformanceFindings at
+  sealing.
+- H4 S12 PUBLISHED write is conditional on SNAPSHOT_POINTER|CURRENT holding this snapshot via a transaction
+  ConditionCheck; pre-stable pointer recheck and supersede/heal path prevent older stable views winning.
+- H5 Processor snapshot branch writes daily stake/emission history in mode=on only before taoflow_health;
+  shadow writes neither.
+- H6 snapshot_status is written at sealing/classification (non-shadow) with the latest attempt and missing
+  netuids, recorded in SNAPSHOT_CONTROL|LATEST_ATTEMPT; Discovery refresh rebuilds current/latest_attempt when
+  the file is absent or ledger has a newer attempt, otherwise preserves latest_attempt.
+- H7 BLOCK_PIN_VIOLATION is raised on metagraph block mismatch; storage/delegate read errors propagate
+  (no zero-fill); absent storage stays None via an explicit sentinel.
+- H8 config requires an explicit type-checked mode, strict booleans/numerics and fails closed on missing or
+  malformed items; the pre-snapshot fallback is constrained to non-production table names without deployment
+  markers, so deployed/production-shaped tables fail closed even if markers are trimmed.
+- M1-M14: v2 exceptions retry; snapshot market-history window frozen at snapshot.created_at; metrics.py change
+  reverted (future-dated registration filter scoped to processor inputs); briefing alerts restored; seal/deadline
+  guards strengthened (S5 query-equivalent counts with preserved advisory mismatch evidence; W13 never classifies
+  non-terminal work); candidate promoted same tick after VALIDATED; work metadata/dispatch updates carry the
+  snapshot-active ConditionCheck; site-bucket IAM scoped to data/snapshot_status.json; ledger decision reads use
+  ConsistentRead; validation/manifest cover finite required fields, root policy, chain-data protocol fields,
+  protocol snapshot-id mismatch, actual ranking row count and root burn/source metadata; protocol root burn is
+  independent of weights and required presence is restricted to expected netuids; missing publication inputs
+  rebuild deterministically and verify sha; DLQ repair sends the standard snapshot_subnet_dlq body; Discovery
+  validates config before budget/chain/state writes.
+
+Test state after remediation and revision-2 re-review changes: 1118 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=
+/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q`). Three new remediation test files are now present:
+tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
+tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry uncommitted test-author
+contract fixes (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
+test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py).
+The spec directory is unchanged. Revision-2 production changes: latest_attempt.state is updated to PUBLISHED
+in site snapshot_status and SNAPSHOT_CONTROL|LATEST_ATTEMPT after a successful publication; the S12 race heal
+restores the complete winner stable set (JSON, four HTML pages, full llms, status and compatibility views);
+controller pin metadata (block timestamp/spec version/header) is shared into protocol build so the light
+pin+build stays <=12 JSON-RPC calls (covered by a contract test, live re-measurement still required); a null
+Timestamp.Now pin is rejected and missing snapshot block_timestamp is a validation finding; publication config
+helpers fail closed instead of defaulting to 26 h. No deploy, commit, push or AWS write was performed.
+
+Gate 4 before cutover remains: bootstrap CONFIG|SNAPSHOT_SPINE mode=off with explicit defaults and read-back;
+live measurement gate R10.6 (light build <=60 s / 256 MB and <=12 JSON-RPC calls, enforced by the RPC-count
+test and still requiring live re-measurement; full pass over the current expected set 147 netuids (0..146 at
+block 9,833,941) fits collector 200 / processor 400 and the 5 h deadline; SN24 and a normal worker <=30 s /
+1024 MB; seal/validation tick <=60 s; v2 at a >=5 h old block without 429 at concurrency 10; state readable at
+a >=5 h old block via primary then archive; Finalizer full ~870-write compat path fits 120 s / 512 MB
+unchanged); real-SDK worker smoke test against bittensor 10.5.0; live-RPC smoke test for corrected
+active-netuid and Timestamp.Now reads; >=2 consecutive shadow cycles with automatically produced
+comparison/dry-run evidence; operator approval and user-terminal CDK deploy. Rollback: mode=off, on_since=null,
+force_legacy_reseed=true.
+
 ## Who Is the User
 
 - SDM at Amazon, strong software development knowledge

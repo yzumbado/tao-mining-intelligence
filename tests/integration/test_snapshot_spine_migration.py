@@ -131,6 +131,8 @@ def test_bootstrap_config_item_exists_before_new_code_can_be_invoked(snapshot_aw
     # a conditional PutItem and reads it back. Only then is the new code usable.
     import boto3
     table = snapshot_aws.table
+    # Start from the pre-bootstrap state (old code has not written the item).
+    table.delete_item(Key={"PK": "CONFIG", "SK": "SNAPSHOT_SPINE"})
     item = {"PK": "CONFIG", "SK": "SNAPSHOT_SPINE"}
     item.update(fac.CONFIG_DEFAULTS)
     item["mode"] = "off"

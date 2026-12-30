@@ -26,6 +26,7 @@ INVOCATION_LIMITS: dict[str, int] = {
     "finalizer": 2,
     "researcher": 200,
     "strategizer": 2,
+    "snapshot_controller": 26,
 }
 
 

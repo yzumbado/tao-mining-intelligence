@@ -23,6 +23,22 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 **Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`a54a682`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
+**Snapshot Spine v1 (local implementation, 2026-12-30, not deployed):** the approved design in
+`.kiro/specs/snapshot-spine-v1/` is implemented locally behind `CONFIG|SNAPSHOT_SPINE` (mode off | shadow | on).
+New modules live in `lambda/src/snapshot/` plus `lambda/src/snapshot_controller/`; CDK adds the hourly
+`tao-snapshot-controller` Lambda and rule, collection-queue ESM, IAM, alarm swap to `tao-pipeline-liveness`,
+lifecycle split (snapshot-raw/ 90 d, snapshots/ 180 d) and budget cap 26. Local suite after the Gate 3
+code-review remediation, revision-2 re-review changes and test-author contract fixes: 1118 passed. The review fixed real bittensor 10.5.0
+worker calls, Timestamp.Now pin reads,
+NetworksAdded active-set reads, shadow evidence wiring, HTML/CloudFront publication, controller CloudWatch
+IAM, the S12 pointer guard, on-mode history writes, sealing status, strict fail-closed config, and pin/read
+failure handling. The revision-2 changes make latest_attempt PUBLISHED after publication, heal the complete
+stable publication set after an S12 pointer race, keep light pin+build <=12 JSON-RPC calls, reject a null pin
+timestamp and fail closed on publication config errors. New tests: tests/unit/test_snapshot_remediation_contract.py,
+tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py. Six existing
+test files also carry uncommitted test-author contract fixes. Nothing was deployed, committed
+or written to AWS. See `kb/snapshot-spine.md` for the operator model and Gate 4 live gates.
+
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 
 **Data-foundation deployment (2026-12-25, `a54a682`):** the data-quality, v440-v602 protocol-collection and Phase 2 batches are live. Incentive Burn is `MinerBurned[netuid].bits / 2**32`; `owner_incentive_diagnostic` is separate; R3 realized-emission APR wiring stays deferred. The RANKING|LATEST guard, protocol snapshot, realized-emission study and Taostats validator are deployed or available locally. 760 tests pass; pre-deploy `validate_all_metrics.py` is 5/5 and `validate_chain_assumptions.py` is 15/15. R2.7 passed: SN62 14.64 s / 229 MB and SN1 10.92 s / 266 MB, both 200/no FunctionError against 30 s / 1024 MB. Next: the Data Foundation plan in `kb/data-readiness-improvement-plan-2026-12-25.md`.
@@ -50,7 +66,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (760 passing on deployed a54a682)
+# Run tests (deployed a54a682 had 760 passing; local Snapshot Spine tree is 1118 passed after review remediation)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)

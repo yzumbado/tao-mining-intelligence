@@ -205,6 +205,13 @@ def test_worker_uses_snapshot_block_for_metagraph_and_delegate_take(snapshot_aws
 
 def test_worker_uses_shared_weights_and_v2_enrichment_checks_parts(snapshot_aws, monkeypatch):
     _seed_pending(snapshot_aws)
+    # Build this unit from scratch: pre-seeded raw objects are adopted by
+    # identity, so v2 enrichment is expected only when the raw is created.
+    for family in ("metagraph", "hyperparameters", "alpha-prices",
+                   "registration-costs", "chain-data"):
+        snapshot_aws.s3.delete_object(
+            Bucket=fac.DATA_BUCKET,
+            Key=f"snapshot-raw/{fac.SNAPSHOT_ID}/{family}/1.json")
     fake = fac.FakeSubtensor()
     _run_worker(monkeypatch, snapshot_aws, fake, netuid=1)
     assert _work(snapshot_aws, 1)["state"] == "COLLECTED"
@@ -270,7 +277,8 @@ def test_worker_success_transitions_to_collected_and_sends_process_message(snaps
     assert _snapshot(snapshot_aws)["collected_count"] == 1
     messages = _drain(snapshot_aws.sqs, snapshot_aws.queue_urls["tao-process-subnet"])
     assert len(messages) == 1
-    assert json.loads(messages[0]["Body"]) == json.loads(fac.sqs_process_body(1))
+    assert json.loads(messages[0]["Body"]) == json.loads(
+        fac.sqs_process_body(fac.SNAPSHOT_ID, 1))
 
 
 def test_worker_ignores_duplicate_delivery_after_success(snapshot_aws, monkeypatch):
@@ -582,7 +590,7 @@ def test_worker_owner_incentive_diagnostic_still_from_metagraph(snapshot_aws, mo
     diag = metadata["owner_incentive_diagnostic"]
     assert diag["incentive"] is not None
     assert diag["status"] == "measured"
-    assert diag["owner_hotkey"] == "5Hot001001"
+    assert diag["owner_hotkey"] == "5Hot0010001"
 
 
 def test_worker_snapshot_message_in_mode_off_is_noop(snapshot_aws, monkeypatch):
@@ -702,7 +710,7 @@ def test_worker_global_storage_deny_list_includes_BlockEmission_and_EmissionGate
 
 
 def test_worker_root_v2_missing_is_terminal(snapshot_aws, monkeypatch):
-    record, payload = fac.seed_ready_snapshot(
+    record, payload, _ = fac.seed_ready_snapshot(
         snapshot_aws.table, snapshot_aws.s3, root_sparse=True, netuids=(0, 1, 2))
     fake = fac.FakeSubtensor()
     fake.weights_v2[0] = None

@@ -88,6 +88,16 @@ class TaoPipelineStack(Stack):
                     prefix="derived/metrics/",
                     expiration=Duration.days(180),
                 ),
+                s3.LifecycleRule(
+                    id="expire-snapshot-raw",
+                    prefix="snapshot-raw/",
+                    expiration=Duration.days(90),
+                ),
+                s3.LifecycleRule(
+                    id="expire-snapshots",
+                    prefix="snapshots/",
+                    expiration=Duration.days(180),
+                ),
             ],
         )
 
@@ -170,6 +180,12 @@ class TaoPipelineStack(Stack):
                 "TABLE_NAME": table.table_name,
                 "BUCKET_NAME": data_bucket.bucket_name,
                 "PROCESS_QUEUE_URL": process_queue.queue_url,
+                "PROCESS_DLQ_URL": process_dlq.queue_url,
+                "COLLECTION_QUEUE_URL": collection_queue.queue_url,
+                "COLLECTION_DLQ_URL": collection_dlq.queue_url,
+                "TAO_COLLECTION_QUEUE_URL": collection_queue.queue_url,
+                "TAO_COLLECTION_DLQ_URL": collection_dlq.queue_url,
+                "SNAPSHOT_SPINE_CONFIG_REQUIRED": "true",
             },
             log_group=logs.LogGroup(self, "SubnetCollectorLogs",
                                     retention=logs.RetentionDays.ONE_MONTH),
@@ -192,6 +208,9 @@ class TaoPipelineStack(Stack):
                 "HOME": "/tmp",
                 "TABLE_NAME": table.table_name,
                 "BUCKET_NAME": data_bucket.bucket_name,
+                "PROCESS_QUEUE_URL": process_queue.queue_url,
+                "PROCESS_DLQ_URL": process_dlq.queue_url,
+                "SNAPSHOT_SPINE_CONFIG_REQUIRED": "true",
             },
             log_group=logs.LogGroup(self, "ProcessorLogs",
                                     retention=logs.RetentionDays.ONE_MONTH),
@@ -215,6 +234,7 @@ class TaoPipelineStack(Stack):
                 "TABLE_NAME": table.table_name,
                 "BUCKET_NAME": data_bucket.bucket_name,
                 "SITE_BUCKET_NAME": site_bucket.bucket_name,
+                "SNAPSHOT_SPINE_CONFIG_REQUIRED": "true",
             },
             log_group=logs.LogGroup(self, "FinalizerLogs",
                                     retention=logs.RetentionDays.ONE_MONTH),
@@ -232,6 +252,51 @@ class TaoPipelineStack(Stack):
 
         # Finalizer/Aggregator: invoked directly by Processor (AD18)
         # Completion queue event source REMOVED — no longer needed
+
+        # Snapshot controller: hourly tick and snapshot sweep
+        snapshot_controller_fn = _lambda.DockerImageFunction(
+            self, "SnapshotControllerLambda",
+            function_name="tao-snapshot-controller",
+            code=_lambda.DockerImageCode.from_image_asset(
+                directory=lambda_dir,
+                cmd=["src.snapshot_controller.handler.handle"],
+                platform=ecr_assets.Platform.LINUX_ARM64,
+            ),
+            architecture=_lambda.Architecture.ARM_64,
+            memory_size=256,
+            timeout=Duration.seconds(60),
+            retry_attempts=0,
+            environment={
+                "PIPELINE_ENV": "aws",
+                "HOME": "/tmp",
+                "TABLE_NAME": table.table_name,
+                "BUCKET_NAME": data_bucket.bucket_name,
+                "SITE_BUCKET_NAME": site_bucket.bucket_name,
+                "COLLECTION_QUEUE_URL": collection_queue.queue_url,
+                "COLLECTION_DLQ_URL": collection_dlq.queue_url,
+                "TAO_COLLECTION_QUEUE_URL": collection_queue.queue_url,
+                "TAO_COLLECTION_DLQ_URL": collection_dlq.queue_url,
+                "PROCESS_QUEUE_URL": process_queue.queue_url,
+                "PROCESS_DLQ_URL": process_dlq.queue_url,
+                "SNAPSHOT_SPINE_CONFIG_REQUIRED": "true",
+            },
+            log_group=logs.LogGroup(self, "SnapshotControllerLogs",
+                                    retention=logs.RetentionDays.ONE_MONTH),
+        )
+
+        # tao-collection becomes the snapshot work queue for the slim worker.
+        subnet_collector_fn.add_event_source(
+            lambda_events.SqsEventSource(collection_queue, batch_size=1)
+        )
+
+        # Hourly snapshot controller rule; target retry policy is explicitly 0.
+        events.Rule(
+            self, "HourlySnapshotController",
+            rule_name="tao-hourly-snapshot-controller",
+            schedule=events.Schedule.cron(minute="5"),
+            targets=[targets.LambdaFunction(
+                snapshot_controller_fn, retry_attempts=0)],
+        )
 
         # =====================================================================
         # Scheduling: EventBridge
@@ -274,6 +339,8 @@ class TaoPipelineStack(Stack):
                 "TABLE_NAME": table.table_name,
                 "SUBNET_COLLECTOR_ARN": subnet_collector_fn.function_arn,
                 "SCHEDULER_ROLE_ARN": scheduler_role.role_arn,
+                "SITE_BUCKET_NAME": site_bucket.bucket_name,
+                "SNAPSHOT_SPINE_CONFIG_REQUIRED": "true",
             },
             log_group=logs.LogGroup(self, "DiscoveryLogs",
                                     retention=logs.RetentionDays.ONE_MONTH),
@@ -437,15 +504,45 @@ class TaoPipelineStack(Stack):
         table.grant_read_write_data(subnet_collector_fn)
         table.grant_read_write_data(processor_fn)
         table.grant_read_write_data(finalizer_fn)
+        table.grant_read_write_data(snapshot_controller_fn)
 
         data_bucket.grant_read_write(subnet_collector_fn)
         data_bucket.grant_read_write(processor_fn)
         data_bucket.grant_read(finalizer_fn)
         data_bucket.grant_put(finalizer_fn)
+        data_bucket.grant_read_write(snapshot_controller_fn)
 
         site_bucket.grant_put(finalizer_fn)
 
         process_queue.grant_send_messages(subnet_collector_fn)
+        collection_queue.grant_send_messages(subnet_collector_fn)
+        collection_dlq.grant_send_messages(subnet_collector_fn)
+        process_queue.grant_send_messages(processor_fn)
+        process_dlq.grant_send_messages(processor_fn)
+        collection_queue.grant_send_messages(snapshot_controller_fn)
+        process_queue.grant_send_messages(snapshot_controller_fn)
+
+        # Controller can list the schedule group and delete legacy subnet schedules.
+        snapshot_controller_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["scheduler:ListSchedules"],
+            resources=[f"arn:aws:scheduler:{self.region}:{self.account}:schedule-group/default"],
+        ))
+        snapshot_controller_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["scheduler:DeleteSchedule"],
+            resources=[f"arn:aws:scheduler:{self.region}:{self.account}:schedule/default/tao-subnet-*"],
+        ))
+        snapshot_controller_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["s3:GetObject", "s3:PutObject"],
+            resources=[
+                data_bucket.arn_for_objects("*"),
+                site_bucket.arn_for_objects("data/snapshot_status.json"),
+            ],
+        ))
+        snapshot_controller_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["cloudwatch:PutMetricData"],
+            resources=["*"],
+            conditions={"StringEquals": {"cloudwatch:namespace": "TaoPipeline"}},
+        ))
 
         # Processor needs to create/delete schedules
         processor_fn.add_to_role_policy(iam.PolicyStatement(
@@ -554,6 +651,16 @@ class TaoPipelineStack(Stack):
             actions=["scheduler:ListSchedules"],
             resources=["*"],
         ))
+        discovery_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["scheduler:DeleteSchedule"],
+            resources=[f"arn:aws:scheduler:{self.region}:{self.account}:schedule/default/tao-subnet-*"],
+        ))
+        discovery_fn.add_to_role_policy(iam.PolicyStatement(
+            actions=["s3:GetObject", "s3:PutObject"],
+            resources=[
+                site_bucket.arn_for_objects("data/snapshot_status.json"),
+            ],
+        ))
 
         # Lambda error alarms. The threshold must be reachable at the function's
         # real volume: the Finalizer runs twice a day and Discovery once an hour,
@@ -575,22 +682,22 @@ class TaoPipelineStack(Stack):
             )
             error_alarm.add_alarm_action(alert_action)
 
-        # Active schedules alarm (fires if loops are dying)
-        schedule_alarm = cloudwatch.Alarm(
-            self, "ScheduleCountAlarm",
-            alarm_name="tao-schedules-low",
+        # Pipeline liveness alarm, published by Discovery in all modes.
+        liveness_alarm = cloudwatch.Alarm(
+            self, "PipelineLivenessAlarm",
+            alarm_name="tao-pipeline-liveness",
             metric=cloudwatch.Metric(
                 namespace="TaoPipeline",
-                metric_name="ActiveSchedules",
-                statistic="Minimum",
+                metric_name="PipelineLivenessFindings",
+                statistic="Maximum",
                 period=Duration.hours(1),
             ),
-            threshold=50,
-            evaluation_periods=2,
-            comparison_operator=cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+            threshold=1,
+            evaluation_periods=1,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
             treat_missing_data=cloudwatch.TreatMissingData.BREACHING,
         )
-        schedule_alarm.add_alarm_action(alert_action)
+        liveness_alarm.add_alarm_action(alert_action)
 
         # =====================================================================
         # Budget: Hard cost limit ($1/month)

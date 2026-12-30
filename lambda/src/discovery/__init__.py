@@ -42,6 +42,11 @@ def handle(event: dict, context: Any) -> dict:
     """Lambda entry point. Discovers new/stale subnets and seeds their schedules."""
     _init_clients()
 
+    # Config is validated before budget, chain reads or any state write.
+    from src.snapshot import config as snapshot_config
+    snapshot_cfg = snapshot_config.load_snapshot_config(
+        table_name=_config.dynamodb.table_name, region=_config.region)
+
     if not acquire_invocation_budget("discovery", _state_manager, _config.is_aws):
         return budget_exhausted("discovery")
 
@@ -71,11 +76,33 @@ def handle(event: dict, context: Any) -> dict:
 
         # Seed schedules for new and stale subnets
         seeded = 0
-        for netuid in new + stale:
-            # Stagger to avoid thundering herd (random 0-60s delay)
-            delay = random.randint(0, 60)
-            if _create_schedule(netuid, delay):
-                seeded += 1
+        if snapshot_cfg.mode != "on":
+            for netuid in new + stale:
+                # Stagger to avoid thundering herd (random 0-60s delay)
+                delay = random.randint(0, 60)
+                if _create_schedule(netuid, delay):
+                    seeded += 1
+
+        # Rollback reseed: recreate every active subnet schedule once and clear flag.
+        if snapshot_cfg.mode == "off" and snapshot_cfg.force_legacy_reseed:
+            all_ok = True
+            scheduler = boto3.client("scheduler", region_name=_config.region)
+            for netuid in netuids:
+                try:
+                    scheduler.delete_schedule(Name=f"tao-subnet-{netuid}", GroupName="default")
+                except Exception:
+                    pass
+                if not _create_schedule(netuid, random.randint(0, 60)):
+                    all_ok = False
+            if all_ok:
+                try:
+                    boto3.resource("dynamodb", region_name=_config.region).Table(
+                        _config.dynamodb.table_name).update_item(
+                        Key={"PK": "CONFIG", "SK": "SNAPSHOT_SPINE"},
+                        UpdateExpression="SET force_legacy_reseed = :false",
+                        ExpressionAttributeValues={":false": False})
+                except Exception as exc:
+                    logger.warning("Failed to clear force_legacy_reseed: %s", exc)
 
         # Publish staleness metric to CloudWatch
         _publish_staleness_metric(len(stale))
@@ -85,6 +112,16 @@ def handle(event: dict, context: Any) -> dict:
 
         # Publish system health metrics
         _publish_health_metrics(len(netuids), seeded, len(stale))
+
+        # Snapshot Spine liveness findings (all valid modes) and status refresh.
+        try:
+            from src.snapshot import liveness as snapshot_liveness
+            from src.snapshot.ledger import SnapshotLedger
+            ledger = SnapshotLedger(_config)
+            snapshot_liveness.publish_liveness_findings(_config, ledger, snapshot_cfg)
+            snapshot_liveness.refresh_snapshot_status(_config, ledger, snapshot_cfg)
+        except Exception as exc:
+            logger.warning("Snapshot liveness publish/refresh failed: %s", exc)
 
         ctx["new_subnets"] = len(new)
         ctx["stale_subnets"] = len(stale)

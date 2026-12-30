@@ -54,9 +54,10 @@ class TestInvocationLimits:
     def test_all_components_have_positive_limits(self):
         assert set(INVOCATION_LIMITS) == {
             "collector", "processor", "discovery", "market_observer",
-            "finalizer", "researcher", "strategizer",
+            "finalizer", "researcher", "strategizer", "snapshot_controller",
         }
         assert all(v > 0 for v in INVOCATION_LIMITS.values())
+        assert INVOCATION_LIMITS["snapshot_controller"] == 26
 
     def test_budget_exhausted_response(self):
         assert budget_exhausted("collector") == {

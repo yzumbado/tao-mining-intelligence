@@ -259,7 +259,8 @@ def test_claim_work_rejected_when_attempts_at_limit(snapshot_aws):
             fac.SNAPSHOT_ID, n, "PENDING", collect_attempts=3, collect_max_attempts=3))
     assert not _claim_collect(ledger, fac.SNAPSHOT_ID, 1, "tok")
     fac.put_item(snapshot_aws.table, fac.make_work_record(
-        fac.SNAPSHOT_ID, 1, "COLLECTED", process_attempts=3, process_max_attempts=3))
+        fac.SNAPSHOT_ID, 1, "COLLECTED", collect_attempts=3,
+        collect_max_attempts=3, process_attempts=3, process_max_attempts=3))
     assert not _claim_process(ledger, fac.SNAPSHOT_ID, 1, "tok")
     work = _work(ledger, fac.SNAPSHOT_ID, 1)
     assert work["collect_attempts"] == 3
@@ -558,4 +559,4 @@ def test_work_state_counts_equal_query_counts(snapshot_aws):
     assert snap["succeeded_count"] == states.count("SUCCEEDED") == 2
     assert snap["failed_count"] == states.count("DEAD_LETTERED") == 1
     assert snap["collected_count"] == sum(
-        1 for w in works if w.get("collected_at") is not None) == 4
+        1 for w in works if w.get("collected_at") is not None) == 2

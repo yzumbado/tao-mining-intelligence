@@ -48,6 +48,318 @@ def _init_clients() -> None:
 
 
 def handle(event: dict, context: Any) -> dict:
+    """Lambda entry point; snapshot messages take the snapshot branch."""
+    _init_clients()
+    try:
+        record = event["Records"][0]
+        body = json.loads(record["body"])
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
+        logger.error(f"Failed to parse SQS message: {e}")
+        return {"status": "error", "netuid": 0, "error": f"malformed message: {e}"}
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except Exception:
+            pass
+    from src.snapshot import config as snapshot_config
+    snapshot_cfg = snapshot_config.load_snapshot_config()
+    if isinstance(body, dict) and body.get("snapshot_id"):
+        return _handle_snapshot(body, context, snapshot_cfg)
+    if snapshot_cfg.mode == "on":
+        return {"status": "legacy_path_disabled", "mode": "on"}
+    return _handle_legacy(event, context)
+
+
+def _handle_snapshot(body: dict, context: Any, config) -> dict:
+    import time
+    import uuid
+    import boto3
+    from src.snapshot import ids
+    from src.snapshot.ledger import SnapshotLedger
+
+    if config.mode == "off":
+        return {"status": "noop", "reason": "snapshot_mode_off"}
+    app = _config
+    ledger = SnapshotLedger(app)
+    snapshot_id = body.get("snapshot_id")
+    netuid = int(body.get("netuid"))
+    snapshot = ledger.get_snapshot(snapshot_id)
+    if snapshot is None:
+        return {"status": "noop", "reason": "unknown_snapshot"}
+    if not config.snapshot_kind_enabled(snapshot):
+        return {"status": "noop", "reason": "snapshot_kind_disabled"}
+    if snapshot.get("state") not in ("DISPATCHING", "AWAITING_WORKERS"):
+        return {"status": "noop", "reason": "snapshot_not_active"}
+    now = int(time.time())
+    work = ledger.get_work(snapshot_id, netuid)
+    if work is None:
+        return {"status": "noop", "reason": "work_missing"}
+    if work.get("state") == "DEAD_LETTERED":
+        if not work.get("dlq_sent"):
+            _send_process_dlq(app, snapshot_id, netuid,
+                              work.get("failure_code") or "PROCESSING_ERROR",
+                              int(work.get("process_attempts", 0) or 0))
+            ledger.mark_dlq_sent(snapshot_id, netuid)
+            return {"status": "dlq_repaired", "snapshot_id": snapshot_id,
+                    "netuid": netuid}
+        return {"status": "noop", "reason": "terminal"}
+    if work.get("state") in ("SUCCEEDED", "DEAD_LETTERED"):
+        return {"status": "noop", "reason": "terminal"}
+    if work.get("state") == "PROCESS_RETRY_WAIT" and \
+            int(work.get("next_attempt_at", 0) or 0) > now:
+        return {"status": "noop", "reason": "retry_wait"}
+    if work.get("state") == "PROCESSING" and \
+            int(work.get("lease_expires_at", 0) or 0) >= now:
+        return {"status": "noop", "reason": "lease_held"}
+    if not acquire_invocation_budget("processor", _state_manager, app.is_aws):
+        return budget_exhausted("processor")
+    token = str(uuid.uuid4())
+    if not ledger.claim_process(snapshot_id, netuid, token, "processor", now):
+        return {"status": "noop", "reason": "claim_lost"}
+    work = ledger.get_work(snapshot_id, netuid) or {}
+    attempts = int(work.get("process_attempts", 1) or 1)
+    max_attempts = int(work.get("process_max_attempts", config.process_max_attempts) or 3)
+    s3 = boto3.client("s3", region_name=app.region)
+    data_bucket = app.storage.bucket_name
+
+    def _read(key):
+        try:
+            return json.loads(s3.get_object(Bucket=data_bucket, Key=key)["Body"].read())
+        except Exception:
+            return None
+
+    date = snapshot.get("cycle_date")
+    try:
+        raw = {}
+        for family in ids.WORK_FAMILIES:
+            raw[family] = _read(ids.snapshot_raw_key(family, snapshot_id, netuid))
+        if raw["metagraph"] is None:
+            raise RuntimeError(f"raw metagraph missing for SN{netuid}")
+        prev_snapshot = None
+        try:
+            from datetime import datetime as _dt, timedelta as _td
+            prev_date = (_dt.strptime(date, "%Y-%m-%d") - _td(days=1)).strftime("%Y-%m-%d")
+            day = ledger.get_day_map(prev_date)
+            if day and day.get("snapshot_id"):
+                prev = ledger.get_snapshot(day["snapshot_id"])
+                if prev and prev.get("state") in ("VALIDATED", "PUBLISHED"):
+                    prev_snapshot = _read(ids.snapshot_raw_key(
+                        "metagraph", day["snapshot_id"], netuid))
+        except Exception:
+            prev_snapshot = None
+        derived_data, extra = _compute_snapshot_derived(
+            snapshot, netuid, raw, prev_snapshot, date,
+            store_history=(config.mode == "on"))
+        body_bytes = json.dumps(derived_data, sort_keys=True, separators=(",", ":"),
+                                ensure_ascii=False).encode("utf-8")
+        import hashlib
+        sha = hashlib.sha256(body_bytes).hexdigest()
+        s3.put_object(Bucket=data_bucket,
+                      Key=ids.derived_key(snapshot_id, netuid),
+                      Body=body_bytes, ContentType="application/json")
+    except Exception as exc:
+        logger.warning("Snapshot processor failed for SN%s: %s", netuid, exc)
+        if attempts >= max_attempts:
+            ok = ledger.dead_letter(snapshot_id, netuid, token,
+                                    failure_code="PROCESSING_ERROR",
+                                    failure_source="processor", now=now)
+            if ok:
+                _send_process_dlq(app, snapshot_id, netuid, "PROCESSING_ERROR", attempts)
+                ledger.mark_dlq_sent(snapshot_id, netuid)
+            return {"status": "dead_lettered", "netuid": netuid}
+        delay = 60 if attempts <= 1 else 300
+        ok = ledger.retry_wait(snapshot_id, netuid, stage="process", token=token,
+                               now=now, delay_seconds=delay,
+                               error_code="PROCESSING_ERROR",
+                               error_message=str(exc)[:500])
+        if ok:
+            url = os.environ.get("PROCESS_QUEUE_URL", "")
+            if url:
+                try:
+                    boto3.client("sqs", region_name=app.region).send_message(
+                        QueueUrl=url, MessageBody=json.dumps({
+                            "v": 1, "snapshot_id": snapshot_id, "netuid": netuid,
+                            "date": date, "cycle_id": snapshot_id,
+                            "trace_id": f"{snapshot_id}-{netuid}"},
+                            separators=(",", ":")),
+                        DelaySeconds=delay)
+                except Exception as send_exc:
+                    logger.error("Delayed process send failed: %s", send_exc)
+                    raise
+        return {"status": "retry_wait", "netuid": netuid, "delay_seconds": delay}
+
+    if not ledger.complete_process(snapshot_id, netuid, token, sha, now,
+                                   snapshot.get("created_at")):
+        return {"status": "noop", "reason": "stale_lease"}
+    if config.mode == "on":
+        try:
+            _write_split_profiles(netuid, extra["neurons"], extra["reward_model"],
+                                  extra["gini"], extra["top_3"],
+                                  extra["validator_landscape"], date,
+                                  self_mining_risk=extra["self_mining_risk"],
+                                  collected_at=(raw["metagraph"] or {}).get(
+                                      "metadata", {}).get("collected_at"))
+            _track_hotkeys(netuid, date, extra["neurons"], prev_snapshot)
+            _state_manager.increment_cycle_progress(body.get("cycle_id", snapshot_id))
+        except Exception as exc:
+            logger.warning("Snapshot on-mode legacy profile write failed: %s", exc)
+    return {"status": "complete", "netuid": netuid,
+            "snapshot_id": snapshot_id, "trace_id": body.get("trace_id", "")}
+
+
+def _send_process_dlq(app, snapshot_id: str, netuid: int, code: str,
+                      attempts: int) -> None:
+    import boto3
+    url = (os.environ.get("PROCESS_DLQ_URL")
+           or os.environ.get("PROCESS_QUEUE_DLQ_URL", ""))
+    if not url:
+        return
+    boto3.client("sqs", region_name=app.region).send_message(
+        QueueUrl=url,
+        MessageBody=json.dumps({
+            "v": 1, "kind": "snapshot_subnet_dlq", "snapshot_id": snapshot_id,
+            "netuid": netuid, "error_code": code,
+            "process_attempts": attempts}, separators=(",", ":")),
+        MessageAttributes={
+            "snapshot_id": {"DataType": "String", "StringValue": str(snapshot_id)},
+            "netuid": {"DataType": "Number", "StringValue": str(netuid)},
+            "error_code": {"DataType": "String", "StringValue": str(code)},
+            "process_attempts": {"DataType": "Number", "StringValue": str(attempts)},
+        })
+
+
+def _compute_snapshot_derived(snapshot: dict, netuid: int, raw: dict,
+                              prev_snapshot, date: str,
+                              store_history: bool = False):
+    from src.processor.metrics import MetricsEngine
+    snapshot_doc = raw["metagraph"]
+    alpha_prices = raw["alpha-prices"]
+    reg_costs = raw["registration-costs"]
+    hyperparams = raw["hyperparameters"]
+    chain_data = raw["chain-data"]
+    alpha_price, pool_tao, root_proportion = _extract_alpha_price(alpha_prices, netuid)
+    reg_cost_tao = _extract_reg_cost(reg_costs, netuid)
+    tempo = _extract_tempo(hyperparams)
+    immunity_period = _extract_immunity_period(hyperparams)
+    neurons_raw = snapshot_doc.get("data", {}).get("neurons", [])
+    tempos_per_day = 7200.0 / tempo
+    neurons = _build_neurons(neurons_raw, tempos_per_day)
+    chain_values = (chain_data or {}).get("data", {})
+    owner_hotkey = chain_values.get("subnet_owner_hotkey", "")
+    emission_weights = chain_values.get("emission_weights")
+    credited_flow = chain_values.get("credited_flow")
+    emission_gate_info = chain_values.get("emission_gate_info")
+    gate_state = chain_values.get("gate_state")
+    miner_neurons = MetricsEngine.real_miners(owner_hotkey, neurons)
+    current_block = snapshot_doc.get("metadata", {}).get(
+        "source_block_number", snapshot.get("block_number", 5000000))
+    num_uids = snapshot_doc.get("metadata", {}).get("num_uids", len(neurons))
+    max_uids = snapshot_doc.get("metadata", {}).get("max_uids", 256)
+    dereg_risks = MetricsEngine.compute_deregistration_risk(
+        neurons, current_block, immunity_period,
+        recent_registrations_24h=_count_recent_registrations(neurons_raw, current_block),
+        num_uids=num_uids, max_uids=max_uids)
+    competitive_density = MetricsEngine.compute_competitive_density(miner_neurons, max_uids)
+    emissions = _miner_emissions(miner_neurons)
+    reward_model, gini, top_3 = MetricsEngine.detect_reward_distribution_model(emissions)
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    clock_value = snapshot.get("created_at") or snapshot.get("block_timestamp")
+    try:
+        clock_dt = _dt.fromisoformat(str(clock_value))
+        if clock_dt.tzinfo is None:
+            clock_dt = clock_dt.replace(tzinfo=_tz.utc)
+    except (TypeError, ValueError):
+        clock_dt = _dt.fromtimestamp(int(snapshot.get("block_number") or 0), tz=_tz.utc)
+    since_iso = (clock_dt - _td(days=7)).isoformat()
+    try:
+        price_history = _state_manager.query_market_history(netuid, since_iso)
+    except Exception:
+        price_history = []
+    historical_prices = [float(h["alpha_price"]) for h in price_history] if price_history else None
+    roi = MetricsEngine.compute_roi_estimates(
+        miner_neurons, reg_cost_tao, alpha_price, pool_tao, historical_prices)
+    prev_total = _get_previous_total_emission(prev_snapshot, tempos_per_day)
+    current_total = sum(n.emission for n in neurons)
+    emission_trend = MetricsEngine.compute_emission_trend(current_total, prev_total)
+    current_hotkeys = {n.hotkey for n in neurons if n.incentive > 0 or not n.is_validator}
+    prev_hotkeys = _get_previous_hotkeys(prev_snapshot)
+    churn = MetricsEngine.compute_miner_churn(
+        current_hotkeys, prev_hotkeys,
+        [{"block_at_registration": n.block_at_registration, "active": n.active}
+         for n in neurons if current_block >= n.block_at_registration], current_block)
+    validator_landscape = MetricsEngine.compute_validator_landscape(neurons, alpha_price)
+    validators = [n for n in neurons if n.dividends > 0]
+    total_val_emission = sum(v.emission for v in validators)
+    total_val_stake = sum(v.alpha_stake for v in validators)
+    avg_take = (sum(v.delegate_take for v in validators) / len(validators)
+                if validators else 0.18)
+    alpha_apr = MetricsEngine.compute_alpha_apr(
+        total_val_emission, total_val_stake, root_proportion, avg_take)
+    real_apy = alpha_apr["net_percent"]
+    concentration_risk = MetricsEngine.compute_validator_concentration_risk(
+        validator_landscape.active_validators, validator_landscape.top_1_stake_share)
+    if store_history:
+        _store_daily_stake(netuid, date, total_val_stake)
+        _store_daily_emission(netuid, date, total_val_emission)
+    try:
+        taoflow = _compute_taoflow_health(netuid)
+    except Exception:
+        taoflow = MetricsEngine.compute_taoflow_health([], [])
+    self_mining_risk = MetricsEngine.compute_self_mining_risk(neurons)
+    incentive_burn = chain_values.get("incentive_burn")
+    incentive_burn_source = "MinerBurned" if incentive_burn is not None else None
+    incentive_burn_block = (incentive_burn or {}).get("source_block_number")
+    incentive_burn_status = (incentive_burn or {}).get("status")
+    owner_incentive_diagnostic = (snapshot_doc.get("metadata") or {}).get(
+        "owner_incentive_diagnostic")
+    if owner_incentive_diagnostic is None:
+        owner_incentive_diagnostic = chain_values.get("owner_incentive_diagnostic")
+    if owner_incentive_diagnostic is None:
+        owner_diag = MetricsEngine.compute_owner_incentive_diagnostic(owner_hotkey, neurons)
+        owner_incentive_diagnostic = {
+            **owner_diag, "owner_hotkey": owner_hotkey or None,
+            "source_block_number": current_block,
+            "status": "measured" if owner_diag.get("owner_uid") is not None else "missing",
+        }
+    derived_data = _build_derived_output(
+        netuid, date, dereg_risks, competitive_density, emission_trend,
+        roi, reward_model, gini, top_3, taoflow, churn, validator_landscape,
+        self_mining_risk=self_mining_risk,
+        concentration_risk=concentration_risk,
+        incentive_burn=incentive_burn, real_apy=real_apy,
+        alpha_apr_gross=alpha_apr["gross_percent"],
+        root_proportion=root_proportion, pool_tao_liquidity=pool_tao,
+        registration_cost_tao=reg_cost_tao, source_block_number=current_block,
+        emission_weights=emission_weights, credited_flow=credited_flow,
+        emission_gate_info=emission_gate_info, gate_state=gate_state,
+        incentive_burn_source=incentive_burn_source,
+        incentive_burn_block=incentive_burn_block,
+        incentive_burn_status=incentive_burn_status,
+        owner_incentive_diagnostic=owner_incentive_diagnostic)
+    derived_data["metadata"].update({
+        "netuid": netuid,
+        "source_snapshot_date": date,
+        "processed_at": snapshot.get("created_at"),
+        "computation_timestamp": snapshot.get("created_at"),
+        "source_block_number": snapshot.get("block_number"),
+        "source_block_hash": snapshot.get("block_hash"),
+        "snapshot_id": snapshot.get("snapshot_id"),
+        "schema_version": "1.0.0",
+        "pipeline_version": "1.0.0",
+    })
+    derived_data["data"].setdefault("emission_weights", emission_weights)
+    derived_data["data"].setdefault("credited_flow", credited_flow)
+    derived_data["data"].setdefault("emission_gate_info", emission_gate_info)
+    derived_data["data"].setdefault("gate_state", gate_state)
+    extra = {
+        "neurons": neurons, "reward_model": reward_model, "gini": gini,
+        "top_3": top_3, "validator_landscape": validator_landscape,
+        "self_mining_risk": self_mining_risk,
+    }
+    return derived_data, extra
+
+
+def _handle_legacy(event: dict, context: Any) -> dict:
     """Lambda entry point. Processes a single subnet's raw data into derived metrics."""
     _init_clients()
 
@@ -168,7 +480,7 @@ def handle(event: dict, context: Any) -> dict:
         churn = MetricsEngine.compute_miner_churn(
             current_hotkeys, prev_hotkeys,
             [{"block_at_registration": n.block_at_registration, "active": n.active}
-             for n in neurons],
+             for n in neurons if current_block >= n.block_at_registration],
             current_block)
         metrics_computed.append("churn")
 
