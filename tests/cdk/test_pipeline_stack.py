@@ -71,7 +71,7 @@ class TestLambdaConfiguration:
         """Every scheduled Lambda must not retry asynchronous invocations."""
         template = _get_template()
         configs = template.find_resources("AWS::Lambda::EventInvokeConfig")
-        assert len(configs) == 7
+        assert len(configs) == 8
         for resource in configs.values():
             assert resource["Properties"]["MaximumRetryAttempts"] == 0
 
@@ -201,6 +201,7 @@ class TestCostGuardrails:
         "tao-finalizer": "finalizer",
         "tao-researcher": "researcher",
         "tao-strategizer": "strategizer",
+        "tao-snapshot-controller": "snapshot_controller",
     }
 
     def test_worst_case_lambda_usage_stays_within_free_tier(self):
@@ -226,6 +227,7 @@ class TestCostGuardrails:
                 * 31
             )
         assert seen == set(INVOCATION_LIMITS), "every budgeted component must exist"
+        assert total == 375_720, f"worst case {total:,.0f} GB-s != 375,720 GB-s"
         assert total <= 380_000, f"worst case {total:,.0f} GB-s exceeds safe ceiling"
 
     def test_every_lambda_has_an_invocation_budget(self):

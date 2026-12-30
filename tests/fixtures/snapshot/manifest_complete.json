@@ -1,0 +1,92 @@
+{
+ "block": {
+  "hash": "0xabc",
+  "number": 100,
+  "spec_version": 602,
+  "timestamp": "2026-12-27T00:00:00+00:00"
+ },
+ "counts": {
+  "expected": 3,
+  "failed": 0,
+  "missing": 0,
+  "succeeded": 3
+ },
+ "cycle_date": "2026-12-27",
+ "cycle_key": "20261227T00Z",
+ "expected": {
+  "count": 3,
+  "netuids": [
+   0,
+   1,
+   2
+  ],
+  "sha256": "434026bd98ff2d8a2fb346c89ae9de006d1e2a6862832b6b3cd86e51de36d5c5"
+ },
+ "kind": "full",
+ "mode": "production",
+ "notes": {
+  "observed_not_expected": []
+ },
+ "protocol": {
+  "captured_at": "2026-12-27T00:05:00+00:00",
+  "key": "snapshots/snap-20261227T00Z-b100/protocol.json.gz",
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+ },
+ "results": [
+  {
+   "collect_attempts": 1,
+   "derived_key": "snapshots/snap-20261227T00Z-b100/derived/metrics/0.json",
+   "derived_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "netuid": 0,
+   "process_attempts": 1,
+   "quality": "ok",
+   "quality_flags": [],
+   "source_block_number": 100,
+   "state": "succeeded"
+  },
+  {
+   "collect_attempts": 1,
+   "derived_key": "snapshots/snap-20261227T00Z-b100/derived/metrics/1.json",
+   "derived_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "netuid": 1,
+   "process_attempts": 1,
+   "quality": "ok",
+   "quality_flags": [],
+   "source_block_number": 100,
+   "state": "succeeded"
+  },
+  {
+   "collect_attempts": 1,
+   "derived_key": "snapshots/snap-20261227T00Z-b100/derived/metrics/2.json",
+   "derived_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "netuid": 2,
+   "process_attempts": 1,
+   "quality": "ok",
+   "quality_flags": [],
+   "source_block_number": 100,
+   "state": "succeeded"
+  }
+ ],
+ "schema_version": "snapshot-manifest/1.0.0",
+ "sealed_at": "2026-12-27T01:05:22Z",
+ "snapshot_id": "snap-20261227T00Z-b100",
+ "validation": {
+  "checks": [
+   "block_identity",
+   "expected_identity",
+   "coverage",
+   "complete_results",
+   "result_present",
+   "result_identity",
+   "protocol_hash",
+   "required_fields",
+   "protocol_field_set",
+   "counts",
+   "hash_integrity",
+   "ranking_rows",
+   "freshness"
+  ],
+  "findings_count": 0,
+  "status": "passed"
+ }
+}

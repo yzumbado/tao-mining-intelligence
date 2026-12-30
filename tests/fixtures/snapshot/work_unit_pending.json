@@ -1,0 +1,13 @@
+{
+ "block_hash": "0xabc",
+ "collect_attempts": 0,
+ "collect_max_attempts": 3,
+ "dispatch_count": 0,
+ "dlq_sent": false,
+ "netuid": 1,
+ "process_attempts": 0,
+ "process_max_attempts": 3,
+ "snapshot_id": "snap-20261227T00Z-b100",
+ "source_block_number": 100,
+ "state": "PENDING"
+}

@@ -1,0 +1,413 @@
+{
+ "block_hash": "0xabc",
+ "block_number": 100,
+ "block_timestamp": "2026-12-27T00:00:00+00:00",
+ "captured_at": "2026-12-27T00:05:00+00:00",
+ "cycle_date": "2026-12-27",
+ "cycle_key": "20261227T00Z",
+ "expected_netuids": [
+  0,
+  1,
+  2
+ ],
+ "gate_state": {
+  "block_emission_storage_stale": true,
+  "block_emission_storage_tao": 1.0,
+  "block_emission_tao": 0.5,
+  "emission_bar_quantile": 0.75,
+  "emission_bar_rank": 48,
+  "emission_gate_bar": 0.1,
+  "emission_gate_exponent": 3.0,
+  "flow_burn_bonus_bps": 0,
+  "flow_cover_cap_bps": 10000,
+  "flow_decay_rate": 432000,
+  "flow_gate_enabled": false,
+  "flow_gate_temperature": 50.0,
+  "flow_lock_bonus_bps": 0,
+  "flow_maturity_rate": 216000,
+  "flow_params_source": "state_call SubnetInfoRuntimeApi.get_flow_params at block_hash",
+  "flow_pending_cover_bps": 10000,
+  "flow_price_maturity_lambda": 1.0,
+  "flow_short_min_hold": 50400,
+  "flow_start_block": 9750434,
+  "price_gate_enabled": true,
+  "raw_bits": {
+   "emission_bar_quantile": 13835058055282163712,
+   "emission_gate_bar": 1844674407370955,
+   "emission_gate_exponent": 55340232221128654848,
+   "flow_gate_temperature": 922337203685477580800,
+   "flow_price_maturity_lambda": 18446744073709551616
+  }
+ },
+ "schema_version": "protocol-snapshot/1.0.0",
+ "snapshot_id": "snap-20261227T00Z-b100",
+ "sources": {
+  "gate_state.flow_gate_enabled": "state_call SubnetInfoRuntimeApi.get_flow_params",
+  "subnets[].credited_flow.flow_rank": "state_call SubnetInfoRuntimeApi.get_all_credited_flow",
+  "subnets[].emission_weights.parts": "state_getStorage SubtensorModule.SubnetEmissionWeights[netuid]"
+ },
+ "spec_version": 602,
+ "subnets": [
+  {
+   "credited_flow": null,
+   "emission_gate_info": null,
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 0,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  },
+  {
+   "credited_flow": {
+    "credited_flow_bits": -12884901888000000000,
+    "credited_flow_rao": -3000000000.0,
+    "credited_flow_tao": -3.0,
+    "flow_net_rao": -1000000000,
+    "flow_net_tao": -1.0,
+    "flow_rank": 2,
+    "netuid": 1,
+    "unmatured_bits": 36893488147419103232000000000,
+    "unmatured_rao": 2000000000.0
+   },
+   "emission_gate_info": {
+    "effective_price": 0.5,
+    "final_weight": 0.01,
+    "flow_gate_mult": 1.0,
+    "flow_rank": 2,
+    "initial_funding_u_rao": 3.0,
+    "netuid": 1,
+    "price_gate_mult": 0.25,
+    "raw_bits": {
+     "effective_price": 9223372036854775808,
+     "final_weight": 184467440737095516,
+     "flow_gate_mult": 18446744073709551616,
+     "initial_funding_u": 55340232221128654848,
+     "price_gate_mult": 4611686018427387904,
+     "raw_price": 18446744073709551616,
+     "unmatured_u": 36893488147419103232
+    },
+    "raw_price": 1.0,
+    "unmatured_u_rao": 2.0
+   },
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 1,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  },
+  {
+   "credited_flow": {
+    "credited_flow_bits": -12884901888000000000,
+    "credited_flow_rao": -3000000000.0,
+    "credited_flow_tao": -3.0,
+    "flow_net_rao": -1000000000,
+    "flow_net_tao": -1.0,
+    "flow_rank": 3,
+    "netuid": 2,
+    "unmatured_bits": 36893488147419103232000000000,
+    "unmatured_rao": 2000000000.0
+   },
+   "emission_gate_info": null,
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 2,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  }
+ ],
+ "subnets_by_netuid": {
+  "0": {
+   "credited_flow": null,
+   "emission_gate_info": null,
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 0,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  },
+  "1": {
+   "credited_flow": {
+    "credited_flow_bits": -12884901888000000000,
+    "credited_flow_rao": -3000000000.0,
+    "credited_flow_tao": -3.0,
+    "flow_net_rao": -1000000000,
+    "flow_net_tao": -1.0,
+    "flow_rank": 2,
+    "netuid": 1,
+    "unmatured_bits": 36893488147419103232000000000,
+    "unmatured_rao": 2000000000.0
+   },
+   "emission_gate_info": {
+    "effective_price": 0.5,
+    "final_weight": 0.01,
+    "flow_gate_mult": 1.0,
+    "flow_rank": 2,
+    "initial_funding_u_rao": 3.0,
+    "netuid": 1,
+    "price_gate_mult": 0.25,
+    "raw_bits": {
+     "effective_price": 9223372036854775808,
+     "final_weight": 184467440737095516,
+     "flow_gate_mult": 18446744073709551616,
+     "initial_funding_u": 55340232221128654848,
+     "price_gate_mult": 4611686018427387904,
+     "raw_price": 18446744073709551616,
+     "unmatured_u": 36893488147419103232
+    },
+    "raw_price": 1.0,
+    "unmatured_u_rao": 2.0
+   },
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 1,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  },
+  "2": {
+   "credited_flow": {
+    "credited_flow_bits": -12884901888000000000,
+    "credited_flow_rao": -3000000000.0,
+    "credited_flow_tao": -3.0,
+    "flow_net_rao": -1000000000,
+    "flow_net_tao": -1.0,
+    "flow_rank": 3,
+    "netuid": 2,
+    "unmatured_bits": 36893488147419103232000000000,
+    "unmatured_rao": 2000000000.0
+   },
+   "emission_gate_info": null,
+   "emission_weights": {
+    "parts": [
+     0,
+     0,
+     3320329489486196244,
+     7563207292111677685,
+     7563207292111677686
+    ],
+    "shares": {
+     "burn": 0.0,
+     "miner": 0.4100022888532845,
+     "owner": 0.179995422293431,
+     "recycle": 0.0,
+     "validator": 0.4100022888532845
+    },
+    "sum": 1.0
+   },
+   "flow_net_storage_rao": -1000000000,
+   "flow_unmatured_storage": {
+    "covers_rao": 4000000000.0,
+    "last_decay_clock": 1.0,
+    "last_maturity_clock": 2.0,
+    "new_covers_rao": 5,
+    "withheld_rao": 3000000000.0
+   },
+   "incentive_burn": {
+    "bits": 1073741824,
+    "burn_share": 0.25,
+    "source_block_number": 100,
+    "status": "measured"
+   },
+   "netuid": 2,
+   "quality_flags": [],
+   "subnet_emission_enabled": true,
+   "subnet_initial_funding": {
+    "amount_rao": 123000000000,
+    "amount_tao": 123.0,
+    "decay_clock": 1.0,
+    "maturity_clock": 2.0
+   }
+  }
+ },
+ "summary": {
+  "emission_gate_info_count": 1,
+  "emission_gate_info_missing_netuids": [
+   0,
+   2
+  ],
+  "expected_count": 3,
+  "incentive_burn_measured_count": 3,
+  "incentive_burn_missing_netuids": [],
+  "incentive_burn_not_applicable_netuids": [],
+  "missing_count": 0,
+  "missing_netuids": [],
+  "observed_count": 3,
+  "observed_not_expected": [],
+  "record_count": 3,
+  "subnet_count": 3
+ }
+}

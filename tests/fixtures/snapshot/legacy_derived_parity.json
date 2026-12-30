@@ -1,0 +1,153 @@
+{
+ "data": {
+  "alpha_apr_gross_percent": 30.0,
+  "alpha_price": 0.05,
+  "churn": {
+   "average_miner_lifespan_blocks": 50000.0,
+   "competition_trend": "STABLE",
+   "daily_churn_rate": 0.05,
+   "deregistrations": 1,
+   "new_registrations": 2
+  },
+  "competitive_density": 0.3,
+  "concentration_risk": {
+   "active_validators": 10,
+   "risk": 0.0,
+   "tier": "healthy",
+   "top_1_stake_share": 0.15
+  },
+  "credited_flow": {
+   "credited_flow_bits": -12884901888000000000,
+   "credited_flow_rao": -3000000000.0,
+   "credited_flow_tao": -3.0,
+   "flow_net_rao": -1000000000,
+   "flow_net_tao": -1.0,
+   "flow_rank": 2,
+   "netuid": 1,
+   "unmatured_bits": 36893488147419103232000000000,
+   "unmatured_rao": 2000000000.0
+  },
+  "days_to_recoup": 10.0,
+  "deregistration_risk": [],
+  "earning_miners_count": 2,
+  "emission_gate_info": null,
+  "emission_trend": {
+   "change_percent": 0.05,
+   "current_total_emission": 10.0,
+   "direction": "stable",
+   "previous_total_emission": 9.5
+  },
+  "emission_weights": {
+   "parts": [
+    0,
+    0,
+    3320329489486196244,
+    7563207292111677685,
+    7563207292111677686
+   ],
+   "shares": {
+    "burn": 0.0,
+    "miner": 0.4100022888532845,
+    "owner": 0.179995422293431,
+    "recycle": 0.0,
+    "validator": 0.4100022888532845
+   },
+   "sum": 1.0
+  },
+  "gate_state": {
+   "block_emission_storage_stale": true,
+   "block_emission_storage_tao": 1.0,
+   "block_emission_tao": 0.5,
+   "emission_bar_quantile": 0.75,
+   "emission_bar_rank": 48,
+   "emission_gate_bar": 0.1,
+   "emission_gate_exponent": 3.0,
+   "flow_burn_bonus_bps": 0,
+   "flow_cover_cap_bps": 10000,
+   "flow_decay_rate": 432000,
+   "flow_gate_enabled": false,
+   "flow_gate_temperature": 50.0,
+   "flow_lock_bonus_bps": 0,
+   "flow_maturity_rate": 216000,
+   "flow_params_source": "state_call SubnetInfoRuntimeApi.get_flow_params at block_hash",
+   "flow_pending_cover_bps": 10000,
+   "flow_price_maturity_lambda": 1.0,
+   "flow_short_min_hold": 50400,
+   "flow_start_block": 9750434,
+   "price_gate_enabled": true,
+   "raw_bits": {
+    "emission_bar_quantile": 13835058055282163712,
+    "emission_gate_bar": 1844674407370955,
+    "emission_gate_exponent": 55340232221128654848,
+    "flow_gate_temperature": 922337203685477580800,
+    "flow_price_maturity_lambda": 18446744073709551616
+   }
+  },
+  "gini_coefficient": 0.3,
+  "incentive_burn": 0.25,
+  "incentive_burn_block": 100,
+  "incentive_burn_source": "MinerBurned",
+  "incentive_burn_status": "measured",
+  "liquidity_warning": null,
+  "net_tao_flow_ema": 0.0,
+  "net_tao_yield": 0.5,
+  "pool_tao_liquidity": 1000.0,
+  "price_trend_7d": 0.0,
+  "price_volatility_7d": 0.0,
+  "real_apy_percent": 5.0,
+  "registration_cost_tao": 1.0,
+  "reward_distribution": {
+   "gini_coefficient": 0.3,
+   "model": "PROPORTIONAL",
+   "top_3_concentration": 0.4
+  },
+  "reward_model": {
+   "model": "PROPORTIONAL"
+  },
+  "roi_estimate": {
+   "alpha_tao_rate": 0.05,
+   "confidence": "LOW",
+   "days_to_recoup": 10.0,
+   "hold_vs_swap_recommendation": "SWAP",
+   "net_tao_yield_per_day": 0.5,
+   "slippage_estimate_percent": 0.01,
+   "thirty_day_projected_tao": 14.0
+  },
+  "root_proportion": 0.1,
+  "self_mining_risk": {
+   "active_validators": 10,
+   "earning_miners": 10,
+   "risk_score": 0.0,
+   "signals": [],
+   "unique_coldkeys": 15
+  },
+  "taoflow_health": {
+   "consecutive_negative_days": 0,
+   "net_staking_flow_tao": 0.0,
+   "status": "HEALTHY"
+  },
+  "thirty_day_projection": 14.0,
+  "trend_direction": "stable",
+  "validator_landscape": {
+   "active_validators": 10,
+   "avg_vtrust": 0.85,
+   "concentrated": false,
+   "min_vtrust": 0.6,
+   "net_tao_yield_per_validator_per_day": 0.1,
+   "top_1_stake_share": 0.2,
+   "top_3_stake_share": 0.5,
+   "total_validator_stake": 50000.0
+  }
+ },
+ "metadata": {
+  "computation_timestamp": "2026-12-27T00:05:00+00:00",
+  "netuid": 1,
+  "pipeline_version": "1.0.0",
+  "processed_at": "2026-12-27T00:05:00+00:00",
+  "schema_version": "1.0.0",
+  "snapshot_id": "snap-20261227T00Z-b100",
+  "source_block_hash": "0xabc",
+  "source_block_number": 100,
+  "source_snapshot_date": "2026-12-27"
+ }
+}
