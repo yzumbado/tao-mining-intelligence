@@ -1,8 +1,7 @@
 # Snapshot Spine v1 (implementation notes)
 
 Source spec: `.kiro/specs/snapshot-spine-v1/` Revision 3 (REQUIREMENTS, DESIGN, STATE-MACHINE,
-TEST-CONTRACT). Status as of 2026-12-30: implemented locally, uncommitted and undeployed. No tests or spec
-were edited.
+TEST-CONTRACT). Status as of 2026-12-30: committed as `5e16728` and undeployed. Tests are committed with Gate 3.
 
 ## What was added
 
@@ -79,22 +78,42 @@ publication inputs rebuild are in place. The metrics.py formula edit was reverte
 Full local test suite after remediation and revision-2 re-review changes: 1118 passed, 2 warnings with
 JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q. The three new test files are
 tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3) and
-tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry uncommitted test-author
-contract fixes (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
+tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry test-author
+contract fixes committed with Gate 3 (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py); the
 spec directory is unchanged. Revision-2 production changes: latest_attempt.state PUBLISHED after publication,
 complete stable-view heal after an S12 pointer race (JSON, four HTML pages, full llms, status and compatibility
 views), shared pin metadata keeps light pin+build <=12 JSON-RPC calls, null Timestamp.Now pin rejected, missing
-block_timestamp is a validation finding, and publication config helpers fail closed. No commit, push, deploy or
-AWS write.
+block_timestamp is a validation finding, and publication config helpers fail closed. Gate 3 was committed and
+pushed as `5e16728`; no deploy or AWS write.
 
-## Gate 4 remaining before cutover
+## Gate 4 local measurements (2026-12-30, read-only public RPC)
 
-Pre-cutover live measurement gate R10.6/I-21: light protocol build <=60 s / 256 MB and <=12 JSON-RPC calls
-(the contract test enforces <=12; live re-measurement is still required);
-full pass over all expected netuids (147 at latest pin 9,833,941) fits collector 200 / processor 400 and the 5 h deadline;
-SN24 and one normal worker <=30 s / 1024 MB; seal/validation tick <=60 s; v2 at an old block no 429 at
-concurrency 10; state readable at a >=5 h old block via primary then archive; Finalizer full publication
+Run `.venv/bin/python scripts/snapshot_gate4_measure.py light|worker|oldblock|all`. Evidence lands under
+`output/snapshot-gate4-*.json` (gitignored). At finalized block 9,833,941 (spec_version 604, 147 expected
+netuids 0..146):
+
+- Light pin+build: 10 JSON-RPC calls (11 including the worker-owned root v2 check), 6.88 s, 56.8 MB peak
+  RSS, no validation findings. All non-root expected netuids have weights, measured burn and
+  emission-enabled. Root weights are absent with burn `not_applicable` /
+  `root_subnet_no_miner_burned_storage`; `get_subnet_emission_weights_v2(0)` returns the full vector.
+  Passes <=60 s / 256 MB / <=12 calls.
+- Real bittensor 10.5.0 worker: SN24 9.68 s and SN1 9.33 s, peak 195.5 MB, all five families present and
+  no quality flags. Passes <=30 s / 1024 MB.
+- Old block 9,832,441 (1,500 blocks, about 5 h, back): the primary returned `UnknownBlock: State already
+  discarded`; the archive (`archive.chain.opentensor.ai`) served `Timestamp.Now` and all ten concurrent
+  v2 calls in 0.685 s with no 429. Archive availability passes; primary retention is below 5 h at this head.
+- Risk for the cutover decision: the worker reads the primary only (`AsyncSubtensor()`), so a late retry
+  after primary pruning ends `BLOCK_UNAVAILABLE`. R4.9 makes the archive re-read optional; an explicit
+  archive-network fallback is not implemented. bittensor's `archive_endpoints` auto-retry did not switch on
+  the node's `UnknownBlock` wording, while an explicit `AsyncSubtensor(network="archive")` read did succeed.
+
+## Gate 4 remaining before cutover (AWS dependent)
+
+Still to measure or decide: full pass over all expected netuids fits the collector 200 / processor 400
+invocation budget and the 5 h deadline (shadow run); seal/validation tick <=60 s; Finalizer full publication
 including the ~870-write compat path (~725 raw copies + 145 derived copies plus normal publication) fits
-120 s / 512 MB unchanged, else split/defer compat copies with documented rollback backfill. Then shadow
-accumulation, bootstrap verification, operator approval, CDK deploy (user terminal), and post-deploy checks.
+120 s / 512 MB unchanged, else split/defer compat copies with documented rollback backfill. Then bootstrap
+CONFIG|SNAPSHOT_SPINE mode=off read-back, shadow accumulation (>=2 consecutive cycles with comparison and
+dry run), the archive-fallback decision, operator approval, CDK deploy (user terminal), and post-deploy
+validation.

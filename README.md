@@ -23,7 +23,7 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 **Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-25 (`a54a682`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
-**Snapshot Spine v1 (local implementation, 2026-12-30, not deployed):** the approved design in
+**Snapshot Spine v1 (local implementation, committed 5e16728, not deployed, 2026-12-30):** the approved design in
 `.kiro/specs/snapshot-spine-v1/` is implemented locally behind `CONFIG|SNAPSHOT_SPINE` (mode off | shadow | on).
 New modules live in `lambda/src/snapshot/` plus `lambda/src/snapshot_controller/`; CDK adds the hourly
 `tao-snapshot-controller` Lambda and rule, collection-queue ESM, IAM, alarm swap to `tao-pipeline-liveness`,
@@ -36,8 +36,8 @@ failure handling. The revision-2 changes make latest_attempt PUBLISHED after pub
 stable publication set after an S12 pointer race, keep light pin+build <=12 JSON-RPC calls, reject a null pin
 timestamp and fail closed on publication config errors. New tests: tests/unit/test_snapshot_remediation_contract.py,
 tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py. Six existing
-test files also carry uncommitted test-author contract fixes. Nothing was deployed, committed
-or written to AWS. See `kb/snapshot-spine.md` for the operator model and Gate 4 live gates.
+test files also carry test-author contract fixes. Gate 3 was committed and pushed as `5e16728`; nothing was
+deployed or written to AWS. See `kb/snapshot-spine.md` for the operator model and Gate 4 live gates.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 

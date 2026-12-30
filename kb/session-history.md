@@ -23,14 +23,19 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   NetworksAdded returned 147 active netuids including 0.
 - Full suite after remediation and revision-2 changes: 1118 passed, 2 warnings. New test files:
   tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
-  tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry uncommitted test-author
-  contract fixes; spec unchanged. Revision-2 production changes cover latest_attempt PUBLISHED after
+  tests/unit/test_snapshot_review_r2_contract.py (5). Six existing test files carry test-author
+  contract fixes; spec unchanged. Gate 3 was committed and pushed as `5e16728`. Revision-2 production changes cover latest_attempt PUBLISHED after
   publication, complete stable-view heal after S12 race, <=12 light pin+build RPC calls via shared pin
-  metadata, null pin timestamp rejection and fail-closed publication config helpers. No commit, push, deploy
-  or AWS write.
+  metadata, null pin timestamp rejection and fail-closed publication config helpers. No deploy or AWS write.
 - Gate 4 remains: bootstrap CONFIG|SNAPSHOT_SPINE mode=off read-back, R10.6 live measurement gate, real-SDK worker
   smoke and live-RPC smoke, two shadow cycles with automatic comparison/dry-run evidence, operator approval and
   CDK deploy. See kb/snapshot-spine.md.
+- Gate 4 local measurements (read-only public Finney, block 9,833,941): light pin+build 10 RPC calls / 6.88 s /
+  56.8 MB, required presence passed for 147 netuids with only root 0 sparse; real bittensor 10.5.0 worker SN24
+  9.68 s and SN1 9.33 s at 195.5 MB; primary state already discarded at the 1,500-block-old block 9,832,441,
+  archive served Timestamp.Now and ten concurrent v2 calls with no 429. The worker reads primary only and the
+  optional R4.9 archive fallback is not implemented; decision pending. Harness:
+  scripts/snapshot_gate4_measure.py; evidence under output/.
 
 ### Session 2026-12-24 (later): Phase 2 - realized-emission study, MinerBurned, ranking size guard
 

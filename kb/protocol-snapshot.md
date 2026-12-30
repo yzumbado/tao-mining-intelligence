@@ -2,8 +2,8 @@
 
 The Snapshot Spine v1 hourly production path and its light protocol object (including the current 1118-test
 remediated state) are documented in
-`kb/snapshot-spine.md` and `.kiro/specs/snapshot-spine-v1/` (local implementation as of 2026-12-30,
-not deployed). This file remains the research/tool reference for the full protocol snapshot.
+`kb/snapshot-spine.md` and `.kiro/specs/snapshot-spine-v1/` (local implementation committed as `5e16728`
+on 2026-12-30, not deployed). This file remains the research/tool reference for the full protocol snapshot.
 
 **Created**: 2026-12-24. **Runtime**: specVersion 602 (block 9,793,581 in the first full snapshot).
 **Code**: `scripts/protocol_snapshot.py` (read-only, public RPC, no AWS credentials).

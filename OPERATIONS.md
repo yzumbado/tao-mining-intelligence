@@ -79,7 +79,7 @@ accepted when `burn_share` is 0.99 or more. It writes `output/verify-deploy.md`.
 
 The agent sandbox cannot run these (no access to `~/.aws`); the user runs them and pastes the output.
 
-### Snapshot Spine v1 rollout (implemented locally, not deployed as of 2026-12-30)
+### Snapshot Spine v1 rollout (committed 5e16728, not deployed as of 2026-12-30)
 
 Before deploying the fail-closed Snapshot Spine code, write `CONFIG|SNAPSHOT_SPINE` with `mode="off"` and the
 DESIGN 2.7 defaults, then read it back and confirm `mode=off`. Missing, malformed or unreadable config is an
@@ -101,6 +101,11 @@ The local Gate 3 suite is 1118 passed, including tests/unit/test_snapshot_remedi
 tests/cdk/test_snapshot_remediation_stack.py and tests/unit/test_snapshot_review_r2_contract.py; the contract
 test enforces the <=12 light pin+build JSON-RPC call budget, but live re-measurement remains required.
 Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
+
+Read-only local Gate 4 measurements: `.venv/bin/python scripts/snapshot_gate4_measure.py all` (or `light`,
+`worker`, `oldblock`). It uses public Finney and writes evidence to `output/snapshot-gate4-*.json`; it needs
+no AWS credentials and makes no writes. The AWS-dependent gates (seal tick, final publication timing,
+bootstrap config, shadow cycles) still require the operator terminal after deploy approval.
 
 Manual path: `pytest tests/ -q`, `docker build -t test-imports lambda/`, `AWS_PROFILE=tao cdk deploy TaoPipeline --require-approval never`.
 
