@@ -130,6 +130,8 @@ netuids 0..146):
 - Shadow cohort is [0,1,24,35,44,62,109]. The 12:00 UTC catch-up cutoff had already passed, so the first daily
   shadow attach is 00:05 UTC on 2026-12-31, the second at 00:05 UTC on 2027-01-01. Comparisons wait for the
   legacy baseline after the 06:00 UTC Finalizer; earliest cutover is 2027-01-02 00:05 UTC.
+- Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. Run
+  `scripts/validate_all_metrics.py` after the 18:00 UTC legacy Finalizer with the new image.
 
 ## Gate 4 remaining before cutover
 

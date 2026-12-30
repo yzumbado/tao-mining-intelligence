@@ -32,6 +32,11 @@ the 06:00 UTC Finalizer, so expect comparison and dry-run evidence after 06:05 e
 shadow covers only the 7-netuid cohort and these must be resolved separately before cutover. Rollback:
 mode=off, on_since=null, force_legacy_reseed=true.
 
+Post-deploy validation: `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. The next
+legacy Finalizer run with the new image is 18:00 UTC; run `scripts/validate_all_metrics.py` after it. The
+full-pass and full-publication gates cannot be measured by the 7-netuid shadow cohort and need an explicit
+plan before cutover.
+
 ## Snapshot Spine v1 Gate 3 implementation and review remediation (2026-12-30, code committed 5e16728)
 
 The approved Revision 3 Snapshot Spine design (`.kiro/specs/snapshot-spine-v1/`) is implemented,
