@@ -23,10 +23,15 @@ The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused.
 
 Post-fix `scripts/validate_chain_assumptions.py` ran at about 15:58 UTC and passed 15/15.
 
-Next verification: the next Discovery run should show the site `snapshot_status.json` latest_attempt as INVALID
-instead of AWAITING_WORKERS; the 18:00 UTC legacy Finalizer runs with the new image; the 1 Jan 00:05 UTC shadow
-snapshot is the first post-fix daily cycle, then 2 Jan. Earliest cutover is 2027-01-03 00:05 UTC if both cycles
-reach SHADOW_COMPLETE with ready comparison and dry run and the remaining gates pass. The full 147-netuid pass,
+Discovery at 16:24 UTC verified the fixes in production: `snapshot_status.json` latest_attempt is INVALID,
+sealed 01:05 UTC with 3 findings; ActiveSchedules is 146 (matching the actual 146 legacy schedules);
+PipelineLivenessFindings is 0; all 10 alarms are OK. The status latest_attempt also carries the ledger item's
+PK/SK attributes as harmless extra fields, a cleanup candidate. The site status still has no current pointer,
+as expected in shadow.
+
+Next verification: the 18:00 UTC legacy Finalizer runs with the new image; the 1 Jan 00:05 UTC shadow snapshot
+is the first post-fix daily cycle, then 2 Jan. Earliest cutover is 2027-01-03 00:05 UTC if both cycles reach
+SHADOW_COMPLETE with ready comparison and dry run and the remaining gates pass. The full 147-netuid pass,
 seal/validation tick and full Finalizer ~870-write publication gate remain unmeasured.
 
 ## Snapshot Spine v1 Gate 4 deployment and shadow start (2026-12-30, stack UPDATE_COMPLETE, mode=shadow)

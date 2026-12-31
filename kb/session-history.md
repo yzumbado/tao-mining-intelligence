@@ -16,6 +16,9 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   paginates all `list_schedules(NamePrefix="tao-subnet-")` pages (144, not first 100).
 - Deployed the fixes in commit `c9ee123` at 2026-12-31 15:53-15:55 UTC; stack UPDATE_COMPLETE, config
   remains shadow, 10 alarms OK. The failed 2026-12-31 shadow slot is not reusable.
+- Discovery at 16:24 UTC verified the fixes in production: site latest_attempt is INVALID (sealed 01:05 UTC,
+  3 findings), ActiveSchedules 146 matching the actual 146 schedules, PipelineLivenessFindings 0, all 10
+  alarms OK. The latest_attempt carries ledger PK/SK extra attributes (cleanup candidate).
 - Full suite: 1143 passed including tests/unit/test_snapshot_post_shadow_fixes.py (13). The next required shadow
   cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are
   deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry run, and the

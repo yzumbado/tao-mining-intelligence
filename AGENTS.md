@@ -38,6 +38,11 @@ is 2027-01-03 00:05 UTC if both shadow cycles reach SHADOW_COMPLETE with ready c
 remaining full 147-netuid pass,
 seal-tick and full Finalizer ~870-write publication gates pass. See `kb/snapshot-spine.md` and the handoff.
 
+Discovery at 16:24 UTC on 2026-12-31 verified the fixes in production: `snapshot_status.json` latest_attempt is
+INVALID (sealed 01:05 UTC, 3 findings), ActiveSchedules is 146 matching the actual 146 legacy schedules,
+PipelineLivenessFindings is 0, and all 10 alarms are OK. The status attempt carries the ledger PK/SK attributes
+as harmless extra fields. The 18:00 UTC legacy Finalizer and the 1 Jan shadow cycle are the next checks.
+
 Prior a54a682 context retained: R2.7 passed (SN62 14.64 s / 229 MB, SN1 10.92 s / 266 MB under 30 s / 1024 MB),
 60 non-default weights remain APR-unvalidated, and the Data Foundation v1 plan is at
 `kb/data-readiness-improvement-plan-2026-12-25.md`.
