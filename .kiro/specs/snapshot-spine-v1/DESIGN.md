@@ -890,7 +890,7 @@ Finding count (any >0 alarms) computed by Discovery:
 
 Existing tao-conformance-findings is primary for PARTIAL/INVALID (findings>=1).
 2026-12-31 coverage adjustment: the two per-queue DLQ alarms become one aggregated
-tao-dlq-not-empty alarm, CloudWatch metric math MAX(FILL(m_collection, 0), FILL(m_process, 0)) over
+tao-dlq-not-empty alarm, CloudWatch metric math MAX([FILL(m_collection, 0), FILL(m_process, 0)]) over
 the tao-collection-dlq and tao-process-subnet-dlq SQS ApproximateNumberOfMessagesVisible metrics,
 period 300 s, threshold 1, evaluation 1, TreatMissingData notBreaching. It covers W6/W12
 worker/Processor terminal failures. The freed slot adds tao-snapshot-controller-errors (AWS/Lambda

@@ -7,6 +7,7 @@ the snapshot-controller Lambda error alarm is added.
 from __future__ import annotations
 
 import json
+import re
 
 from tests.cdk.test_snapshot_spine_stack import _template
 
@@ -95,6 +96,36 @@ def test_snapshot_controller_error_alarm_present():
     dimensions = {d.get("Value") for d in _all_dicts(props)
                   if d.get("Name") == "FunctionName"}
     assert function_id in dimensions or "tao-snapshot-controller" in dimensions
+
+
+def test_dlq_alarm_expression_uses_array_form_max_with_each_queue_fill():
+    template = _template()
+    props = _alarms(template)["tao-dlq-not-empty"]
+    metric_ids = {}
+    for item in _all_dicts(props):
+        stat = item.get("MetricStat")
+        if not isinstance(stat, dict) or not item.get("Id"):
+            continue
+        metric = stat.get("Metric") or {}
+        for dim in metric.get("Dimensions") or []:
+            if dim.get("Name") == "QueueName":
+                metric_ids[dim.get("Value")] = item["Id"]
+    assert {"tao-collection-dlq", "tao-process-subnet-dlq"} <= set(metric_ids)
+    expressions = [d.get("Expression") for d in _all_dicts(props)
+                   if isinstance(d.get("Expression"), str)]
+    assert expressions
+    expression = " ".join(expressions)
+    assert re.search(r"MAX\s*\(\s*\[", expression, re.IGNORECASE), (
+        "CloudWatch MAX metric math requires array form: "
+        "MAX([FILL(m1, 0), FILL(m2, 0)]), not positional arguments: "
+        f"{expression!r}")
+    for queue in ("tao-collection-dlq", "tao-process-subnet-dlq"):
+        metric_id = metric_ids[queue]
+        assert re.search(
+            rf"FILL\s*\(\s*{re.escape(metric_id)}\s*,\s*0\s*\)",
+            expression, re.IGNORECASE), (
+            f"{queue} metric {metric_id!r} is not FILL({metric_id}, 0) "
+            f"in expression {expression!r}")
 
 
 def test_alarm_set_is_exact_ten_and_routes_to_alert_topic():

@@ -77,13 +77,17 @@ handling, deterministic market history, briefing alerts, scoped IAM, consistent 
 publication inputs rebuild are in place. The metrics.py formula edit was reverted.
 
 Full local test suite after remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening
-post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1146 passed, 2 warnings with JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
+post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1147 passed, 2 warnings with JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
 .venv/bin/pytest tests/ -q. The six new test files are tests/unit/test_snapshot_remediation_contract.py (50),
 tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
 tests/unit/test_snapshot_archive_fallback.py (12), tests/unit/test_snapshot_post_shadow_fixes.py (13) and
-tests/cdk/test_alarm_coverage.py (3). The 2026-12-31 alarm coverage adjustment is local and uncommitted:
-one `tao-dlq-not-empty` metric-math alarm replaces the two per-DLQ alarms and `tao-snapshot-controller-errors`
-is added, keeping 10 alarms with existing thresholds and SNS actions.
+tests/cdk/test_alarm_coverage.py (4). The 2026-12-31 alarm coverage adjustment is local only (commit
+`ed0bdb2`, array-form fix uncommitted): one `tao-dlq-not-empty` metric-math alarm using
+`MAX([FILL(m_collection, 0), FILL(m_process, 0)])` replaces the two per-DLQ alarms and
+`tao-snapshot-controller-errors` is added, keeping 10 alarms with existing thresholds and SNS actions. The
+first deploy attempt was rejected by CloudWatch for positional MAX and rolled back; the array form was
+validated read-only with CloudWatch GetMetricData (12 datapoints). Production still has the old 10-alarm
+composition from `c9ee123` until a later successful deploy.
 Six existing test files carry test-author
 contract fixes committed with Gate 3 (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py); the
@@ -141,7 +145,7 @@ netuids 0..146):
   for non-recoverable/non-finite ROI results (finite values unchanged; matches the legacy Finalizer ranking
   value), Discovery same-snapshot `latest_attempt` state refresh (never regresses PUBLISHED to PUBLISHING or
   replaces a newer site attempt), and ActiveSchedules scheduler pagination. The stack is UPDATE_COMPLETE,
-  config is shadow, 10 alarms are OK and the suite is 1146 passed. The next required shadow cycles are 1 Jan
+  config is shadow, 10 alarms are OK and the suite is 1147 passed. The next required shadow cycles are 1 Jan
   and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if both reach SHADOW_COMPLETE with ready
   comparison/dry run and the remaining gates pass. The failed 2026-12-31 FULL_DAY slot is not reusable.
   Comparisons wait for the legacy baseline after the 06:00 UTC Finalizer.

@@ -569,12 +569,13 @@ class TaoPipelineStack(Stack):
         # per-queue alarms are combined so the snapshot-controller error alarm
         # can be added without exceeding the 10-alarm free-tier limit. FILL
         # treats an empty metric as zero and MAX alerts if either DLQ is
-        # non-empty.
+        # non-empty. CloudWatch requires the array form MAX([...]); the
+        # positional form was rejected at deploy.
         dlq_alarm = cloudwatch.Alarm(
             self, "DlqNotEmptyAlarm",
             alarm_name="tao-dlq-not-empty",
             metric=cloudwatch.MathExpression(
-                expression="MAX(FILL(m_collection, 0), FILL(m_process, 0))",
+                expression="MAX([FILL(m_collection, 0), FILL(m_process, 0)])",
                 using_metrics={
                     "m_collection": cloudwatch.Metric(
                         namespace="AWS/SQS",

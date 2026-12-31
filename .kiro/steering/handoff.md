@@ -18,11 +18,14 @@ non-recoverable/non-finite ROI results (finite values unchanged; matches the leg
 Discovery `refresh_snapshot_status` updating the same snapshot's `latest_attempt` when its ledger state advances
 (without regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery
 `_publish_health_metrics` paginating all `list_schedules(NamePrefix="tao-subnet-")` pages. The local suite is
-1146 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
-The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused. A local uncommitted 2026-12-31 alarm
-coverage adjustment replaces the two per-DLQ alarms with one `tao-dlq-not-empty` metric-math alarm and adds
-`tao-snapshot-controller-errors`, keeping 10 alarms with existing thresholds and SNS actions; production
-remains on `c9ee123` until the next deploy.
+1147 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
+The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused. The local 2026-12-31 alarm coverage
+adjustment (commit `ed0bdb2`, array-form fix uncommitted) replaces the two per-DLQ alarms with one
+`tao-dlq-not-empty` metric-math alarm using `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` and adds
+`tao-snapshot-controller-errors`, keeping 10 alarms with existing thresholds and SNS actions. The first deploy
+attempt was rejected by CloudWatch for positional MAX and rolled back; the array form was validated read-only
+with CloudWatch GetMetricData against the real SQS metrics (12 datapoints). Production still has the old
+10-alarm composition from `c9ee123` until a later successful deploy.
 
 Post-fix `scripts/validate_chain_assumptions.py` ran at about 15:58 UTC and passed 15/15.
 
@@ -140,12 +143,12 @@ by production changes):
   validates config before budget/chain/state writes.
 
 Test state after remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening and
-post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1146 passed, 2 warnings
+post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1147 passed, 2 warnings
 (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
 .venv/bin/pytest tests/ -q`). Six new test files are present:
 tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
 tests/unit/test_snapshot_review_r2_contract.py (5), tests/unit/test_snapshot_archive_fallback.py (12),
-tests/unit/test_snapshot_post_shadow_fixes.py (13) and tests/cdk/test_alarm_coverage.py (3). Six existing test files carry test-author
+tests/unit/test_snapshot_post_shadow_fixes.py (13) and tests/cdk/test_alarm_coverage.py (4). Six existing test files carry test-author
 contract fixes (committed with Gate 3: tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py).
 The spec is updated for the 2026-12-31 alarm coverage adjustment (REQUIREMENTS R11.3, DESIGN 8.3 and 12). Revision-2 production changes: latest_attempt.state is updated to PUBLISHED
@@ -390,7 +393,8 @@ next is W1 data contract.
   allowed Cost Anomaly monitor already existed, so CDK does not create one; its threshold was set to $1 with
   `scripts/tighten_anomaly_alerts.sh --apply` (done, outside CDK).
 - 10 CloudWatch alarms (the free limit), all routed to SNS email: one aggregated DLQ not empty alarm
-  (`tao-dlq-not-empty`, metric math over both queues, locally changed 2026-12-31), conformance findings,
+  (`tao-dlq-not-empty`, array-form metric math over both queues, local change pending deploy; the first deploy
+  was rejected for positional MAX and rolled back), conformance findings,
   market observer failing, subnets stale, pipeline liveness, and an error alarm per Lambda for collector, processor,
   finalizer, discovery and snapshot controller (error alarms fire at 1 error; the two former per-DLQ alarms were
   consolidated to make room for `tao-snapshot-controller-errors`, still 10 total).

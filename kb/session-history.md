@@ -5,13 +5,18 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
 ### Session 2026-12-31 (later): alarm coverage adjustment (local)
 
 - User approved replacing the two per-DLQ alarms with one `tao-dlq-not-empty` CloudWatch metric-math alarm
-  (MAX(FILL(m_collection, 0), FILL(m_process, 0)) over tao-collection-dlq and tao-process-subnet-dlq,
+  (MAX([FILL(m_collection, 0), FILL(m_process, 0)]) over tao-collection-dlq and tao-process-subnet-dlq,
   period 300 s, threshold 1, TreatMissingData notBreaching) and adding `tao-snapshot-controller-errors`
   (AWS/Lambda Errors Sum, 15-minute period, threshold 1, TreatMissingData notBreaching), keeping the alarm set
   at 10 with existing thresholds and SNS actions unchanged.
+- The first alarm deploy attempt from commit `ed0bdb2` was rejected by CloudWatch because positional
+  `MAX(...)` is invalid, and the stack rolled back. The expression was changed to the array form and the lead
+  validated `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` read-only with CloudWatch GetMetricData against
+  the real SQS metrics (12 datapoints). Production still has the old 10-alarm composition from `c9ee123`; the
+  array-form fix and these docs are uncommitted and not deployed.
 - Updated spec REQUIREMENTS R11.3 and DESIGN 8.3/12, plus AGENTS.md, README.md, OPERATIONS.md, the handoff,
-  kb/snapshot-spine.md and kb/protocol-snapshot.md. Added tests/cdk/test_alarm_coverage.py (3); full suite is
-  1146 passed. This change is local and uncommitted; production remains on `c9ee123` in shadow mode.
+  kb/snapshot-spine.md and kb/protocol-snapshot.md. Added tests/cdk/test_alarm_coverage.py (4); full suite is
+  1147 passed. The alarm change remains local only; production remains on `c9ee123` in shadow mode.
 
 ### Session 2026-12-31 (later): cost cleanup and post-fix Finalizer verification
 
@@ -47,8 +52,8 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
 - Discovery at 16:24 UTC verified the fixes in production: site latest_attempt is INVALID (sealed 01:05 UTC,
   3 findings), ActiveSchedules 146 matching the actual 146 schedules, PipelineLivenessFindings 0, all 10
   alarms OK. The latest_attempt carries ledger PK/SK extra attributes (cleanup candidate).
-- Full suite: 1146 passed including tests/unit/test_snapshot_post_shadow_fixes.py (13) and
-  tests/cdk/test_alarm_coverage.py (3). The next required shadow
+- Full suite: 1147 passed including tests/unit/test_snapshot_post_shadow_fixes.py (13) and
+  tests/cdk/test_alarm_coverage.py (4). The next required shadow
   cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are
   deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry run, and the
   remaining full-pass, seal-tick and full-publication gates pass. Committed and pushed c9ee123 and deployed
@@ -91,10 +96,10 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
 - Live read-only RPC check at finalized head 9,833,941: Timestamp.Now returned 1,798,611,744,000 ms and
   NetworksAdded returned 147 active netuids including 0.
 - Full suite after remediation, revision-2 changes, Gate 4 R4.9 archive fallback hardening, post-shadow fixes
-  and the 2026-12-31 alarm coverage adjustment: 1146 passed, 2 warnings. New test files:
+  and the 2026-12-31 alarm coverage adjustment: 1147 passed, 2 warnings. New test files:
   tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
   tests/unit/test_snapshot_review_r2_contract.py (5), tests/unit/test_snapshot_archive_fallback.py (12),
-  tests/unit/test_snapshot_post_shadow_fixes.py (13), tests/cdk/test_alarm_coverage.py (3).
+  tests/unit/test_snapshot_post_shadow_fixes.py (13), tests/cdk/test_alarm_coverage.py (4).
   Six existing test files carry test-author
   contract fixes; spec updated for the 2026-12-31 alarm coverage adjustment. Gate 3 was committed and pushed as `5e16728`. Revision-2 production changes cover latest_attempt PUBLISHED after
   publication, complete stable-view heal after S12 race, <=12 light pin+build RPC calls via shared pin
