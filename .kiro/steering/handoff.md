@@ -18,8 +18,11 @@ non-recoverable/non-finite ROI results (finite values unchanged; matches the leg
 Discovery `refresh_snapshot_status` updating the same snapshot's `latest_attempt` when its ledger state advances
 (without regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery
 `_publish_health_metrics` paginating all `list_schedules(NamePrefix="tao-subnet-")` pages. The local suite is
-1143 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
-The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused.
+1146 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
+The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused. A local uncommitted 2026-12-31 alarm
+coverage adjustment replaces the two per-DLQ alarms with one `tao-dlq-not-empty` metric-math alarm and adds
+`tao-snapshot-controller-errors`, keeping 10 alarms with existing thresholds and SNS actions; production
+remains on `c9ee123` until the next deploy.
 
 Post-fix `scripts/validate_chain_assumptions.py` ran at about 15:58 UTC and passed 15/15.
 
@@ -137,14 +140,15 @@ by production changes):
   validates config before budget/chain/state writes.
 
 Test state after remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening and
-post-shadow fixes: 1143 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
-.venv/bin/pytest tests/ -q`). Five new test files are present:
+post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1146 passed, 2 warnings
+(`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
+.venv/bin/pytest tests/ -q`). Six new test files are present:
 tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
 tests/unit/test_snapshot_review_r2_contract.py (5), tests/unit/test_snapshot_archive_fallback.py (12),
-tests/unit/test_snapshot_post_shadow_fixes.py (13). Six existing test files carry test-author
+tests/unit/test_snapshot_post_shadow_fixes.py (13) and tests/cdk/test_alarm_coverage.py (3). Six existing test files carry test-author
 contract fixes (committed with Gate 3: tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py).
-The spec directory is unchanged. Revision-2 production changes: latest_attempt.state is updated to PUBLISHED
+The spec is updated for the 2026-12-31 alarm coverage adjustment (REQUIREMENTS R11.3, DESIGN 8.3 and 12). Revision-2 production changes: latest_attempt.state is updated to PUBLISHED
 in site snapshot_status and SNAPSHOT_CONTROL|LATEST_ATTEMPT after a successful publication; the S12 race heal
 restores the complete winner stable set (JSON, four HTML pages, full llms, status and compatibility views);
 controller pin metadata (block timestamp/spec version/header) is shared into protocol build so the light
@@ -385,9 +389,11 @@ next is W1 data contract.
 - The $1 budget `tao-pipeline-monthly-limit-v2` emails at 50% actual and 100% forecast to yzumbado@gmail.com. The single
   allowed Cost Anomaly monitor already existed, so CDK does not create one; its threshold was set to $1 with
   `scripts/tighten_anomaly_alerts.sh --apply` (done, outside CDK).
-- 10 CloudWatch alarms (the free limit), all routed to SNS email: DLQ not empty (x2), conformance findings,
+- 10 CloudWatch alarms (the free limit), all routed to SNS email: one aggregated DLQ not empty alarm
+  (`tao-dlq-not-empty`, metric math over both queues, locally changed 2026-12-31), conformance findings,
   market observer failing, subnets stale, pipeline liveness, and an error alarm per Lambda for collector, processor,
-  finalizer, discovery (error alarms fire at 1 error).
+  finalizer, discovery and snapshot controller (error alarms fire at 1 error; the two former per-DLQ alarms were
+  consolidated to make room for `tao-snapshot-controller-errors`, still 10 total).
 - June 2026 cost spike ($57) was CloudFront invalidations (37,445 paths) from the old per-subnet Finalizer runs,
   not Lambda. Now one `/*` invalidation per Finalizer run, 2 runs a day.
 

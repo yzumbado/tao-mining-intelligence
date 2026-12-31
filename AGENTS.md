@@ -15,7 +15,7 @@ live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protoc
 `snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
 deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
 replacement `tao-pipeline-liveness` alarm is OK and 146 legacy subnet schedules remain. The previous
-production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1143 passed.
+production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1146 passed.
 
 Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, post-shadow fixes `c9ee123`, config mode=shadow): the approved design in
 `.kiro/specs/snapshot-spine-v1/` is live in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`, the
@@ -24,9 +24,16 @@ pins bittensor 10.3.2; real worker smoke there read SN24 in 9.25 s and SN1 in 9.
 network read the old block. Local Gate 4 measurements pass for the light build (10 RPC calls, 6.88 s,
 56.8 MB), the real-SDK worker (SN24 9.68 s, SN1 9.33 s, 195.5 MB) and archive old-block reads (primary pruned
 at 5 h; archive served state and ten v2 calls at concurrency 10). Tests: tests/unit/test_snapshot_remediation_contract.py
-(50), tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
-tests/unit/test_snapshot_archive_fallback.py (12) and tests/unit/test_snapshot_post_shadow_fixes.py (13); six
-existing test files carry test-author contract fixes; spec unchanged.
+(50), tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
+tests/unit/test_snapshot_archive_fallback.py (12), tests/unit/test_snapshot_post_shadow_fixes.py (13) and
+tests/cdk/test_alarm_coverage.py (3); six existing test files carry test-author contract fixes; the spec is
+updated for the 2026-12-31 alarm coverage adjustment (R11.3, DESIGN 8.3 and 12).
+
+The 2026-12-31 alarm coverage adjustment is local and uncommitted until a later deploy: one `tao-dlq-not-empty`
+CloudWatch metric-math alarm (MAX with FILL for both DLQ queues, period 300 s, threshold 1,
+TreatMissingData notBreaching) replaces `tao-collection-dlq-not-empty` and `tao-process-dlq-not-empty`, and
+`tao-snapshot-controller-errors` is added (AWS/Lambda Errors Sum, 15-minute period, threshold 1). The alarm set
+stays at 10 with all existing thresholds and SNS alert actions unchanged.
 
 The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
 3 non-finite findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. A

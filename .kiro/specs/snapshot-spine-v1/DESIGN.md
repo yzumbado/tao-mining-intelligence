@@ -889,9 +889,15 @@ Finding count (any >0 alarms) computed by Discovery:
 - 0 if healthy.
 
 Existing tao-conformance-findings is primary for PARTIAL/INVALID (findings>=1).
-tao-collection-dlq-not-empty and tao-process-dlq-not-empty cover W6/W12 worker/Processor terminal
-failures. Deadline W13 no DLQ; covered by ConformanceFindings and liveness.
-No new alarm slot: alarms stay 10 (schedules-low removed, pipeline-liveness added).
+2026-12-31 coverage adjustment: the two per-queue DLQ alarms become one aggregated
+tao-dlq-not-empty alarm, CloudWatch metric math MAX(FILL(m_collection, 0), FILL(m_process, 0)) over
+the tao-collection-dlq and tao-process-subnet-dlq SQS ApproximateNumberOfMessagesVisible metrics,
+period 300 s, threshold 1, evaluation 1, TreatMissingData notBreaching. It covers W6/W12
+worker/Processor terminal failures. The freed slot adds tao-snapshot-controller-errors (AWS/Lambda
+Errors for the snapshot controller, Sum, 15-minute period, threshold 1, evaluation 1,
+TreatMissingData notBreaching). Deadline W13 no DLQ; covered by ConformanceFindings and liveness.
+No new alarm slot: alarms stay 10 (schedules-low removed, pipeline-liveness added; the two DLQ
+alarms become one and the snapshot controller error alarm is added).
 
 ### 8.4 Metrics count
 
@@ -1138,8 +1144,11 @@ date whose FULL_DAY is absent. Set CONFIG mode=on (atomic), on_since=the event t
   SNAPSHOT_CONTROL|HEARTBEAT; data/snapshot_status.json. Answers current id/block/age, missing
   netuids, failure source/attempts.
 - Alarms: 10 cap, see 8.3: Discovery-published PipelineLivenessFindings (incl first cutover/no
-  pointer, heartbeat, age, stuck, legacy schedules in off), ConformanceFindings, both DLQ alarms.
-  No new alarm count; tao-schedules-low is the one replaced.
+  pointer, heartbeat, age, stuck, legacy schedules in off), ConformanceFindings, the consolidated
+  tao-dlq-not-empty alarm, and an error alarm per Lambda including
+  tao-snapshot-controller-errors. No new alarm count: tao-schedules-low was replaced by
+  pipeline-liveness and the 2026-12-31 coverage adjustment merges the two DLQ alarms to add the
+  controller error alarm, keeping the total at 10.
 - Metrics: existing 6 remain published; add PipelineLivenessFindings = 7 custom metrics.
 - Runbook: off -> shadow -> on -> rollback (mode + on_since + force_legacy_reseed); no AWS console.
 - Definition of done is REQUIREMENTS R13 (1-9): state-machine + fault tests, 375,720 CDK and

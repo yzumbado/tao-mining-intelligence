@@ -565,20 +565,40 @@ class TaoPipelineStack(Stack):
         alert_topic = sns.Topic(self, "AlertTopic", topic_name="tao-pipeline-alerts")
         alert_action = cloudwatch_actions.SnsAction(alert_topic)
 
-        for dlq, name in [
-            (collection_dlq, "Collection"),
-            (process_dlq, "Process"),
-        ]:
-            dlq_alarm = cloudwatch.Alarm(
-                self, f"{name}DLQAlarm",
-                alarm_name=f"tao-{name.lower()}-dlq-not-empty",
-                metric=dlq.metric_approximate_number_of_messages_visible(),
-                threshold=1,
-                evaluation_periods=1,
-                comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-                treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
-            )
-            dlq_alarm.add_alarm_action(alert_action)
+        # One aggregated DLQ alarm (2026-12-31 coverage adjustment): the two
+        # per-queue alarms are combined so the snapshot-controller error alarm
+        # can be added without exceeding the 10-alarm free-tier limit. FILL
+        # treats an empty metric as zero and MAX alerts if either DLQ is
+        # non-empty.
+        dlq_alarm = cloudwatch.Alarm(
+            self, "DlqNotEmptyAlarm",
+            alarm_name="tao-dlq-not-empty",
+            metric=cloudwatch.MathExpression(
+                expression="MAX(FILL(m_collection, 0), FILL(m_process, 0))",
+                using_metrics={
+                    "m_collection": cloudwatch.Metric(
+                        namespace="AWS/SQS",
+                        metric_name="ApproximateNumberOfMessagesVisible",
+                        dimensions_map={"QueueName": "tao-collection-dlq"},
+                        statistic="Maximum",
+                        period=Duration.minutes(5),
+                    ),
+                    "m_process": cloudwatch.Metric(
+                        namespace="AWS/SQS",
+                        metric_name="ApproximateNumberOfMessagesVisible",
+                        dimensions_map={"QueueName": "tao-process-subnet-dlq"},
+                        statistic="Maximum",
+                        period=Duration.minutes(5),
+                    ),
+                },
+                period=Duration.minutes(5),
+            ),
+            threshold=1,
+            evaluation_periods=1,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        dlq_alarm.add_alarm_action(alert_action)
 
         # Staleness alarm: fires if Discovery Lambda reports stale subnets
         alert_topic.add_subscription(
@@ -681,6 +701,23 @@ class TaoPipelineStack(Stack):
                 treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
             )
             error_alarm.add_alarm_action(alert_action)
+
+        snapshot_controller_error_alarm = cloudwatch.Alarm(
+            self, "SnapshotControllerErrorAlarm",
+            alarm_name="tao-snapshot-controller-errors",
+            metric=cloudwatch.Metric(
+                namespace="AWS/Lambda",
+                metric_name="Errors",
+                dimensions_map={"FunctionName": "tao-snapshot-controller"},
+                statistic="Sum",
+                period=Duration.minutes(15),
+            ),
+            threshold=1,
+            evaluation_periods=1,
+            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+        )
+        snapshot_controller_error_alarm.add_alarm_action(alert_action)
 
         # Pipeline liveness alarm, published by Discovery in all modes.
         liveness_alarm = cloudwatch.Alarm(

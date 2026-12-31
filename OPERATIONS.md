@@ -109,14 +109,16 @@ first full tick wins `FULL_DAY#<date>` and only then deletes legacy `tao-subnet-
 to on after that date's shadow attach; wait for the next UTC date. Rollback needs no deploy: set `mode=off`,
 `on_since=null`, `force_legacy_reseed=true`; Discovery recreates every active subnet schedule and clears the
 flag after all succeed. Monitoring resumes through `PipelineLivenessFindings` (legacy ActiveSchedules < 50).
-The local suite is 1143 passed, including tests/unit/test_snapshot_remediation_contract.py,
-tests/cdk/test_snapshot_remediation_stack.py, tests/unit/test_snapshot_review_r2_contract.py,
-tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback) and
+The local suite is 1146 passed, including tests/unit/test_snapshot_remediation_contract.py (50),
+tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
+tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback),
 tests/unit/test_snapshot_post_shadow_fixes.py (13, finite ROI sentinel, same-snapshot status refresh,
-ActiveSchedules pagination);
+ActiveSchedules pagination) and tests/cdk/test_alarm_coverage.py (3, 2026-12-31 coverage adjustment);
 the contract test enforces the <=12 light pin+build JSON-RPC call budget and the production light tick
-measured 6.963 s / 101 MB. The full pass and full publication timing gates remain.
-Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
+measured 6.963 s / 101 MB. The full pass and full publication timing gates remain. The 2026-12-31 alarm
+coverage adjustment is local and uncommitted until a later deploy: one `tao-dlq-not-empty` metric-math alarm
+replaces the two per-DLQ alarms and `tao-snapshot-controller-errors` is added, keeping 10 alarms with existing
+thresholds and SNS actions. Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.
 
 Read-only local Gate 4 measurements: `.venv/bin/python scripts/snapshot_gate4_measure.py all` (or `light`,
 `worker`, `oldblock`). It uses public Finney and writes evidence to `output/snapshot-gate4-*.json`; it needs

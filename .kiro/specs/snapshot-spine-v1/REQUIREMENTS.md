@@ -671,12 +671,17 @@ snapshot, and that no stale old payload can be silently reused as current.
   duration_ms. Logs are the primary debugging surface.
 - **R11.2** The ledger (Query PK=SNAPSHOT#<id>) and manifest must answer: which snapshot is
   current, its block, its age, which netuids are missing and why.
-- **R11.3** Alarms in on mode: existing tao-conformance-findings covers PARTIAL/INVALID findings
-  (threshold 1); existing tao-collection-dlq-not-empty and tao-process-dlq-not-empty cover
-  worker/Processor terminal failures (not deadline W13; those are ConformanceFindings); the
-  replaced tao-pipeline-liveness (Discovery-published PipelineLivenessFindings) covers no
-  current pointer after first-snapshot grace, controller heartbeat stale, age >26 h, stuck
-  snapshots and legacy schedule starvation. No more than 10 alarms.
+- **R11.3** Alarms in on mode (2026-12-31 coverage adjustment): existing tao-conformance-findings
+  covers PARTIAL/INVALID findings (threshold 1); one consolidated tao-dlq-not-empty alarm
+  aggregates both worker/Processor DLQs (tao-collection-dlq and tao-process-subnet-dlq) with
+  CloudWatch metric math, FILL(metric, 0) and MAX, period 300 s, threshold 1 and
+  TreatMissingData notBreaching, covering terminal failures (not deadline W13; those are
+  ConformanceFindings); the error alarm per Lambda now includes tao-snapshot-controller-errors
+  (AWS/Lambda Errors Sum, 15-minute period, threshold 1, TreatMissingData notBreaching) beside
+  the collector, processor, finalizer and discovery error alarms; the replaced
+  tao-pipeline-liveness (Discovery-published PipelineLivenessFindings) covers no current
+  pointer after first-snapshot grace, controller heartbeat stale, age >26 h, stuck snapshots and
+  legacy schedule starvation. No more than 10 alarms.
 - **R11.4** Discovery continues to publish its existing metrics StaleSubnets, ActiveSchedules,
   TotalSubnets, SubnetsSeeded; Finalizer keeps ConformanceFindings; market observer keeps its
   metric. The new PipelineLivenessFindings is a 7th custom metric; no target below 10 is claimed.
