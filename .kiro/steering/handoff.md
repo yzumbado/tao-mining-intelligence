@@ -4,6 +4,31 @@ inclusion: always
 
 # Agent Handoff: TAO Mining Intelligence Pipeline
 
+## Snapshot Spine v1 post-shadow fix deployment (2026-12-31, stack UPDATE_COMPLETE, mode=shadow)
+
+The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
+3 findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. A read-only scan of
+all 146 derived docs for 2026-12-30 found the same path non-finite on 44 netuids and no other non-finite field.
+The root cause was `MetricsEngine.compute_roi_estimates` returning `float("inf")` for no earning miners,
+non-positive alpha price, or overflowing division.
+
+Deployed commit `c9ee123` to stack TaoPipeline. The stack reached `UPDATE_COMPLETE` at 2026-12-31T15:53:19Z
+with the final event at 15:55:00Z (deployment 104 s). Fixes live: `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0` for
+non-recoverable/non-finite ROI results (finite values unchanged; matches the legacy Finalizer ranking value),
+Discovery `refresh_snapshot_status` updating the same snapshot's `latest_attempt` when its ledger state advances
+(without regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery
+`_publish_health_metrics` paginating all `list_schedules(NamePrefix="tao-subnet-")` pages. The local suite is
+1143 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
+The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused.
+
+Post-fix `scripts/validate_chain_assumptions.py` ran at about 15:58 UTC and passed 15/15.
+
+Next verification: the next Discovery run should show the site `snapshot_status.json` latest_attempt as INVALID
+instead of AWAITING_WORKERS; the 18:00 UTC legacy Finalizer runs with the new image; the 1 Jan 00:05 UTC shadow
+snapshot is the first post-fix daily cycle, then 2 Jan. Earliest cutover is 2027-01-03 00:05 UTC if both cycles
+reach SHADOW_COMPLETE with ready comparison and dry run and the remaining gates pass. The full 147-netuid pass,
+seal/validation tick and full Finalizer ~870-write publication gate remain unmeasured.
+
 ## Snapshot Spine v1 Gate 4 deployment and shadow start (2026-12-30, stack UPDATE_COMPLETE, mode=shadow)
 
 Deployed commit `d94afed` to stack TaoPipeline with CDK. The stack reached `UPDATE_COMPLETE` at
@@ -34,9 +59,9 @@ non-positive alpha price, or overflowing division. Local fix: named `DAYS_TO_REC
 sentinel for non-recoverable/non-finite results (finite values unchanged; same value the legacy Finalizer
 already emits in ranking output), Discovery status refresh updating the same snapshot's latest_attempt when
 its ledger state advances while never regressing PUBLISHED to PUBLISHING or replacing a newer site attempt,
-and ActiveSchedules scheduler pagination. These fixes are local until a later deploy; production is still the
-`d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest
-cutover is 2027-01-03 00:05 UTC if the fixes are deployed before the 1 Jan tick, both cycles reach
+and ActiveSchedules scheduler pagination. These fixes are live in `c9ee123`, deployed 2026-12-31 15:55 UTC;
+see the post-shadow fix section above. Now that the fixes are live, the next required shadow cycles are 1 Jan
+and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if both cycles reach
 SHADOW_COMPLETE with ready comparison/dry run, and the remaining full 147-netuid pass, seal/validation tick
 and full Finalizer ~870-write publication gate measurements pass (shadow covers only the 7-netuid cohort).
 Rollback: mode=off, on_since=null, force_legacy_reseed=true.

@@ -79,7 +79,7 @@ accepted when `burn_share` is 0.99 or more. It writes `output/verify-deploy.md`.
 
 The agent sandbox cannot run these (no access to `~/.aws`); the user runs them and pastes the output.
 
-### Snapshot Spine v1 rollout (deployed 2026-12-30, mode=shadow)
+### Snapshot Spine v1 rollout (deployed 2026-12-31, mode=shadow)
 
 Bootstrap and deploy are complete. `CONFIG|SNAPSHOT_SPINE` mode=off was written with a conditional PutItem and
 read back before CDK deployed commit `d94afed` (stack `UPDATE_COMPLETE` 13:56:31 UTC; 10 alarms, 8
@@ -87,10 +87,10 @@ EventInvokeConfigs, 144 legacy schedules). Config is `mode=shadow`. The first co
 completed in 6.963 s / 101 MB and wrote protocol snapshot `snap-20261230T14Z-b9833941` OBSERVED. Discovery at
 14:24 UTC published 0 liveness findings and `tao-pipeline-liveness` is OK. The first daily shadow attach at
 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` INVALID with 3 non-finite findings at
-`roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. The local ROI finite-9999
-sentinel, same-snapshot Discovery status refresh and ActiveSchedules pagination fixes are not deployed yet;
-production remains the `d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027
-00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if the fixes are deployed before 1 Jan, both cycles reach
+`roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. The ROI finite-9999 sentinel,
+same-snapshot Discovery status refresh and ActiveSchedules pagination fixes are live in commit `c9ee123`,
+deployed 2026-12-31 15:55 UTC (stack UPDATE_COMPLETE, config shadow, 10 alarms OK). The next required shadow
+cycles are 1 Jan and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if both cycles reach
 SHADOW_COMPLETE with ready evidence, and the full-pass, seal-tick and full publication gates pass.
 
 Before deploying the fail-closed Snapshot Spine code, write `CONFIG|SNAPSHOT_SPINE` with `mode="off"` and the

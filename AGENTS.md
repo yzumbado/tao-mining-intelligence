@@ -9,15 +9,15 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-30 13:56 UTC, deployed from
-`d94afed`) with `CONFIG|SNAPSHOT_SPINE` in **shadow** mode. The new `tao-snapshot-controller` hourly rule is
+Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-31 15:55 UTC, deployed from
+`c9ee123`, following the 2026-12-30 `d94afed` deployment) with `CONFIG|SNAPSHOT_SPINE` in **shadow** mode. The new `tao-snapshot-controller` hourly rule is
 live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
 `snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
 deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
 replacement `tao-pipeline-liveness` alarm is OK and 144 legacy subnet schedules remain. The previous
 production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1143 passed.
 
-Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, config mode=shadow): the approved design in
+Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, post-shadow fixes `c9ee123`, config mode=shadow): the approved design in
 `.kiro/specs/snapshot-spine-v1/` is live in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`, the
 collector/processor/finalizer/discovery branches and `cdk/stacks/pipeline_stack.py`. The deployed Lambda image
 pins bittensor 10.3.2; real worker smoke there read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB, and the archive
@@ -32,10 +32,10 @@ The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231
 3 non-finite findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. A
 read-only scan of all 146 derived docs for 2026-12-30 found the same path non-finite on 44 netuids and no
 other non-finite field. The ROI finite-9999.0 sentinel (matching the legacy Finalizer ranking value),
-Discovery same-snapshot status refresh and ActiveSchedules pagination fixes are local until a later deploy;
-production is still the `d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027
-00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are deployed before the 1 Jan tick, both
-shadow cycles reach SHADOW_COMPLETE with ready comparisons/dry run, and the remaining full 147-netuid pass,
+Discovery same-snapshot status refresh and ActiveSchedules pagination fixes are live in `c9ee123`, deployed
+2026-12-31 15:55 UTC. The next required shadow cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest cutover
+is 2027-01-03 00:05 UTC if both shadow cycles reach SHADOW_COMPLETE with ready comparisons/dry run, and the
+remaining full 147-netuid pass,
 seal-tick and full Finalizer ~870-write publication gates pass. See `kb/snapshot-spine.md` and the handoff.
 
 Prior a54a682 context retained: R2.7 passed (SN62 14.64 s / 229 MB, SN1 10.92 s / 266 MB under 30 s / 1024 MB),

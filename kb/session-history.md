@@ -2,7 +2,7 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
-### Session 2026-12-31: Post-shadow ROI/status/pagination fixes (local only)
+### Session 2026-12-31: Post-shadow ROI/status/pagination fixes deployed
 
 - The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
   3 findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded.
@@ -14,11 +14,13 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   `refresh_snapshot_status` updates the same snapshot's latest_attempt when its ledger state advances (without
   regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery ActiveSchedules
   paginates all `list_schedules(NamePrefix="tao-subnet-")` pages (144, not first 100).
-- These fixes are local until a later deploy; production is still the shadow deployment from `d94afed`.
+- Deployed the fixes in commit `c9ee123` at 2026-12-31 15:53-15:55 UTC; stack UPDATE_COMPLETE, config
+  remains shadow, 10 alarms OK. The failed 2026-12-31 shadow slot is not reusable.
 - Full suite: 1143 passed including tests/unit/test_snapshot_post_shadow_fixes.py (13). The next required shadow
   cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are
   deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry run, and the
-  remaining full-pass, seal-tick and full-publication gates pass. No commit, deploy or AWS write.
+  remaining full-pass, seal-tick and full-publication gates pass. Committed and pushed c9ee123 and deployed
+  to TaoPipeline; no cutover or pointer movement.
 
 ### Session 2026-12-30: Snapshot Spine v1 Gate 4 deployment (mode=shadow)
 

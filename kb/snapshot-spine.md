@@ -133,16 +133,18 @@ netuids 0..146):
   `snap-20261231T00Z-b9838122` as INVALID with 3 findings at `roi_estimate.days_to_recoup` for netuids
   44/62/109; all 7 workers succeeded. A read-only scan of all 146 derived docs for 2026-12-30 found the same
   path non-finite on 44 netuids and no other non-finite field. Root cause: `MetricsEngine.compute_roi_estimates`
-  returned `float("inf")` for no earning miners, non-positive alpha price, or overflowing division. Local fix:
-  named `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0` sentinel for non-recoverable/non-finite results (finite values
-  unchanged; matches the legacy Finalizer ranking value), Discovery same-snapshot latest_attempt state refresh
-  (never regresses PUBLISHED to PUBLISHING or replaces a newer site attempt), and ActiveSchedules scheduler
-  pagination. These fixes are local until a later deploy; production remains the `d94afed` shadow deployment.
-  The next required shadow cycles are 1 Jan and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC
-  if the fixes are deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry
-  run, and the remaining gates pass. Comparisons wait for the legacy baseline after the 06:00 UTC Finalizer.
-- Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. Run
-  `scripts/validate_all_metrics.py` after the 18:00 UTC legacy Finalizer with the new image.
+  returned `float("inf")` for no earning miners, non-positive alpha price, or overflowing division.
+- Post-shadow fixes deployed in `c9ee123` at 2026-12-31 15:53-15:55 UTC: `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0`
+  for non-recoverable/non-finite ROI results (finite values unchanged; matches the legacy Finalizer ranking
+  value), Discovery same-snapshot `latest_attempt` state refresh (never regresses PUBLISHED to PUBLISHING or
+  replaces a newer site attempt), and ActiveSchedules scheduler pagination. The stack is UPDATE_COMPLETE,
+  config is shadow, 10 alarms are OK and the suite is 1143 passed. The next required shadow cycles are 1 Jan
+  and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if both reach SHADOW_COMPLETE with ready
+  comparison/dry run and the remaining gates pass. The failed 2026-12-31 FULL_DAY slot is not reusable.
+  Comparisons wait for the legacy baseline after the 06:00 UTC Finalizer.
+- Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC (before the post-shadow
+  fix deploy) and again at about 15:58 UTC after it. Run `scripts/validate_all_metrics.py` after the 18:00 UTC
+  legacy Finalizer with the new image.
 
 ## Gate 4 remaining before cutover
 

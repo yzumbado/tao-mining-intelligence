@@ -21,9 +21,9 @@ netuid 95 | net_tao_yield 0 | real_apy_percent 95 | incentive_burn 1.0  (all min
 
 ## Status
 
-**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-30 (`d94afed`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
+**Version**: 0.1.0, deployed in AWS account 651484323929 (us-east-1), last deployed 2026-12-31 (`c9ee123`). All active subnets are collected once a day; rankings are generated at 06:00 and 18:00 UTC.
 
-**Snapshot Spine v1 (deployed 2026-12-30 in shadow mode, commit `d94afed`):** the approved design in
+**Snapshot Spine v1 (deployed 2026-12-31 in shadow mode, commit `c9ee123`; originally deployed 2026-12-30 from `d94afed`):** the approved design in
 `.kiro/specs/snapshot-spine-v1/` is live behind `CONFIG|SNAPSHOT_SPINE` (mode off | shadow | on). The CDK deploy
 completed `UPDATE_COMPLETE` at 13:56 UTC with the hourly `tao-snapshot-controller` rule, collection-queue ESM,
 scoped IAM, alarm swap to `tao-pipeline-liveness`, lifecycle split and budget cap 26. Mode=off was written and
@@ -34,10 +34,10 @@ OK with the 144 legacy schedules intact. The deployed image pins bittensor 10.3.
 version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB. The local suite is 1143 passed. The first daily
 shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` INVALID with 3 non-finite
 ROI findings at `roi_estimate.days_to_recoup` (44/62/109) while all 7 workers succeeded. The finite-9999 ROI
-sentinel, same-snapshot status refresh and ActiveSchedules pagination fixes are local until a later deploy
-(production remains the `d94afed` shadow deployment); the next required shadow cycles are 1 Jan and 2 Jan
-2027, with earliest cutover 2027-01-03 00:05 UTC if the fixes are deployed before 1 Jan and remaining gates
-pass. See `kb/snapshot-spine.md`.
+sentinel, same-snapshot status refresh and ActiveSchedules pagination fixes are live in `c9ee123`, deployed
+2026-12-31 15:55 UTC. The next required shadow cycles are 1 Jan and 2 Jan 2027, with earliest cutover
+2027-01-03 00:05 UTC if both cycles reach SHADOW_COMPLETE with ready evidence and remaining gates pass.
+See `kb/snapshot-spine.md`.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 
