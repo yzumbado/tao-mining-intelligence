@@ -215,8 +215,22 @@ def _publish_health_metrics(total_subnets: int, seeded: int, stale: int) -> None
     """Publish system health metrics to CloudWatch."""
     try:
         scheduler = boto3.client("scheduler", region_name=_config.region)
-        schedules = scheduler.list_schedules(NamePrefix="tao-subnet-")
-        active_schedules = len(schedules.get("Schedules", []))
+        active_schedules = 0
+        try:
+            paginator = scheduler.get_paginator("list_schedules")
+            for page in paginator.paginate(NamePrefix="tao-subnet-"):
+                active_schedules += len(page.get("Schedules", []))
+        except AttributeError:
+            token = None
+            while True:
+                params = {"NamePrefix": "tao-subnet-"}
+                if token:
+                    params["NextToken"] = token
+                page = scheduler.list_schedules(**params)
+                active_schedules += len(page.get("Schedules", []))
+                token = page.get("NextToken")
+                if not token:
+                    break
 
         cw = boto3.client("cloudwatch", region_name=_config.region)
         cw.put_metric_data(

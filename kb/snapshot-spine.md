@@ -76,14 +76,15 @@ write is pointer-guarded; on-mode history writes, sealing status, strict fail-cl
 handling, deterministic market history, briefing alerts, scoped IAM, consistent reads, stronger validation and
 publication inputs rebuild are in place. The metrics.py formula edit was reverted.
 
-Full local test suite after remediation, revision-2 re-review changes and Gate 4 R4.9 archive fallback
-hardening: 1130 passed, 2 warnings with JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
-.venv/bin/pytest tests/ -q. The four new test files are tests/unit/test_snapshot_remediation_contract.py (50),
-tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
-tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
+Full local test suite after remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening
+and post-shadow fixes: 1143 passed, 2 warnings with JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
+.venv/bin/pytest tests/ -q. The five new test files are tests/unit/test_snapshot_remediation_contract.py (50),
+tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
+tests/unit/test_snapshot_archive_fallback.py (12) and tests/unit/test_snapshot_post_shadow_fixes.py (13).
+Six existing test files carry test-author
 contract fixes committed with Gate 3 (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py); the
-spec directory is unchanged. Revision-2 production changes: latest_attempt.state PUBLISHED after publication,
+spec directory is unchanged. Revision-2 production changes: latest_attempt.state PUBLISHED after publication, finite ROI sentinel 9999.0,
 complete stable-view heal after an S12 pointer race (JSON, four HTML pages, full llms, status and compatibility
 views), shared pin metadata keeps light pin+build <=12 JSON-RPC calls, null Timestamp.Now pin rejected, missing
 block_timestamp is a validation finding, and publication config helpers fail closed. Gate 3 was committed and
@@ -127,9 +128,19 @@ netuids 0..146):
 - Discovery at 14:24:24 UTC ran 23.465 s / 213 MB and published PipelineLivenessFindings 0; the liveness
   alarm is OK. Deployed bittensor 10.3.2 worker smoke: SN24 9.25 s, SN1 9.04 s, 196 MB; archive network
   metagraph read at block 9,832,441 succeeded.
-- Shadow cohort is [0,1,24,35,44,62,109]. The 12:00 UTC catch-up cutoff had already passed, so the first daily
-  shadow attach is 00:05 UTC on 2026-12-31, the second at 00:05 UTC on 2027-01-01. Comparisons wait for the
-  legacy baseline after the 06:00 UTC Finalizer; earliest cutover is 2027-01-02 00:05 UTC.
+- Shadow cohort is [0,1,24,35,44,62,109]. The 12:00 UTC catch-up cutoff had already passed, so no shadow attach
+  opened on 2026-12-30. The first daily shadow attach at 00:05 UTC on 2026-12-31 produced
+  `snap-20261231T00Z-b9838122` as INVALID with 3 findings at `roi_estimate.days_to_recoup` for netuids
+  44/62/109; all 7 workers succeeded. A read-only scan of all 146 derived docs for 2026-12-30 found the same
+  path non-finite on 44 netuids and no other non-finite field. Root cause: `MetricsEngine.compute_roi_estimates`
+  returned `float("inf")` for no earning miners, non-positive alpha price, or overflowing division. Local fix:
+  named `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0` sentinel for non-recoverable/non-finite results (finite values
+  unchanged; matches the legacy Finalizer ranking value), Discovery same-snapshot latest_attempt state refresh
+  (never regresses PUBLISHED to PUBLISHING or replaces a newer site attempt), and ActiveSchedules scheduler
+  pagination. These fixes are local until a later deploy; production remains the `d94afed` shadow deployment.
+  The next required shadow cycles are 1 Jan and 2 Jan 2027 00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC
+  if the fixes are deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry
+  run, and the remaining gates pass. Comparisons wait for the legacy baseline after the 06:00 UTC Finalizer.
 - Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. Run
   `scripts/validate_all_metrics.py` after the 18:00 UTC legacy Finalizer with the new image.
 
@@ -142,7 +153,8 @@ netuids 0..146):
 - Finalizer full publication, including the ~870-write compatibility path (~725 raw copies + 145 derived
   copies plus normal publication), fits 120 s / 512 MB unchanged. Otherwise split or defer compat copies
   with documented rollback backfill. Shadow dry runs cover 7 netuids and do not measure this.
-- Two consecutive shadow cycles with a ready baseline comparison and shadow publication dry run.
+- Two consecutive shadow cycles (the next required windows are 1 Jan and 2 Jan 2027 00:05 UTC after the
+  2026-12-31 INVALID shadow attempt) with a ready baseline comparison and shadow publication dry run.
 - Cutover at a 00:05 UTC attach window after the shadow gate: set mode=on before the tick, win FULL_DAY,
   delete legacy schedules only then, publish at 06:00, verify, and run the post-deploy validators.
 - Rollback: mode=off, on_since=null, force_legacy_reseed=true.

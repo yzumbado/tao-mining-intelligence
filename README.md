@@ -31,9 +31,13 @@ read back before the deploy; the deployed controller returned disabled, then con
 The first hourly tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
 `snap-20261230T14Z-b9833941` (OBSERVED). Discovery at 14:24 UTC published 0 liveness findings and the alarm is
 OK with the 144 legacy schedules intact. The deployed image pins bittensor 10.3.2; worker smoke in that
-version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB. The local suite is 1130 passed. The first daily
-shadow attach is 00:05 UTC on 2026-12-31; cutover is earliest 2027-01-02 00:05 UTC after the shadow cycles
-and remaining measurement gates. See `kb/snapshot-spine.md`.
+version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB. The local suite is 1143 passed. The first daily
+shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` INVALID with 3 non-finite
+ROI findings at `roi_estimate.days_to_recoup` (44/62/109) while all 7 workers succeeded. The finite-9999 ROI
+sentinel, same-snapshot status refresh and ActiveSchedules pagination fixes are local until a later deploy
+(production remains the `d94afed` shadow deployment); the next required shadow cycles are 1 Jan and 2 Jan
+2027, with earliest cutover 2027-01-03 00:05 UTC if the fixes are deployed before 1 Jan and remaining gates
+pass. See `kb/snapshot-spine.md`.
 
 **Finalizer incident resolved (2026-12-24):** the OverflowError that began at 06:00 UTC on 2026-12-20 is fixed in `99ab7fd`, deployed at 05:43 UTC. The 06:00 UTC Finalizer run succeeded with 143 rankings and a fresh site at 06:00:52 UTC; the error alarm is OK and Lambda Errors are zero.
 
@@ -62,7 +66,7 @@ source .venv/bin/activate
 # Install dependencies (includes dev tools: pytest, hypothesis, moto)
 pip install -e ".[dev]"
 
-# Run tests (deployed a54a682 had 760 passing; local Snapshot Spine tree is 1130 passed after review remediation)
+# Run tests (deployed a54a682 had 760 passing; local Snapshot Spine tree is 1143 passed after review remediation)
 pytest tests/ -q
 
 # Check the math against the live chain (read-only, public RPC, no AWS needed)

@@ -1,6 +1,6 @@
 # Protocol snapshot: v440-v602 emission allocation data
 
-The Snapshot Spine v1 hourly production path and its light protocol object (including the current 1130-test
+The Snapshot Spine v1 hourly production path and its light protocol object (including the current 1143-test
 remediated state) are documented in
 `kb/snapshot-spine.md` and `.kiro/specs/snapshot-spine-v1/` (deployed 2026-12-30 from `d94afed`, mode=shadow).
 This file remains the research/tool reference for the full protocol snapshot.

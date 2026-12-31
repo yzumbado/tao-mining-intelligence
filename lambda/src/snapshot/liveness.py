@@ -18,6 +18,16 @@ logger = logging.getLogger("tao-pipeline")
 
 STUCK_HOURS = 12
 
+_ATTEMPT_STATE_ORDER = {
+    "OPEN": 0, "DISPATCHING": 1, "AWAITING_WORKERS": 2, "SEALING": 3,
+    "VALIDATED": 4, "PARTIAL": 4, "INVALID": 4, "SHADOW_COMPLETE": 4,
+    "FAILED": 4, "PUBLISHING": 5, "PUBLISHED": 6, "SUPERSEDED": 6,
+}
+
+
+def _attempt_rank(state) -> int:
+    return _ATTEMPT_STATE_ORDER.get(str(state), -1)
+
 
 def _now(now=None) -> datetime:
     if now is None:
@@ -205,14 +215,29 @@ def refresh_snapshot_status(app, ledger: SnapshotLedger, config, now=None) -> No
         # Preserve latest_attempt unless the ledger has a newer attempt.
         existing_attempt = status.get("latest_attempt") or {}
         ledger_attempt = ledger.get_latest_attempt()
+        replace_attempt = False
         if not existing_attempt and ledger_attempt:
-            status["latest_attempt"] = ledger_attempt
-        elif ledger_attempt and (
-                str(ledger_attempt.get("cycle_key", ""))
-                > str(existing_attempt.get("cycle_key", ""))
-                or (ledger_attempt.get("cycle_key") == existing_attempt.get("cycle_key")
-                    and ledger_attempt.get("snapshot_id")
-                    != existing_attempt.get("snapshot_id"))):
+            replace_attempt = True
+        elif ledger_attempt and existing_attempt:
+            ledger_cycle = str(ledger_attempt.get("cycle_key", ""))
+            existing_cycle = str(existing_attempt.get("cycle_key", ""))
+            if ledger_cycle > existing_cycle:
+                replace_attempt = True
+            elif ledger_cycle == existing_cycle:
+                if ledger_attempt.get("snapshot_id") != existing_attempt.get("snapshot_id"):
+                    replace_attempt = True
+                else:
+                    ledger_rank = _attempt_rank(ledger_attempt.get("state"))
+                    existing_rank = _attempt_rank(existing_attempt.get("state"))
+                    if ledger_rank > existing_rank:
+                        replace_attempt = True
+                    elif ledger_rank == existing_rank and (
+                            ledger_attempt.get("state") != existing_attempt.get("state")
+                            or ledger_attempt.get("sealed_at") != existing_attempt.get("sealed_at")
+                            or ledger_attempt.get("validation_findings_count")
+                            != existing_attempt.get("validation_findings_count")):
+                        replace_attempt = True
+        if replace_attempt:
             status["latest_attempt"] = ledger_attempt
         elif not existing_attempt:
             latest_snapshot = None

@@ -15,7 +15,7 @@ live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protoc
 `snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
 deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
 replacement `tao-pipeline-liveness` alarm is OK and 144 legacy subnet schedules remain. The previous
-production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1130 passed.
+production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1143 passed.
 
 Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, config mode=shadow): the approved design in
 `.kiro/specs/snapshot-spine-v1/` is live in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`, the
@@ -25,14 +25,18 @@ network read the old block. Local Gate 4 measurements pass for the light build (
 56.8 MB), the real-SDK worker (SN24 9.68 s, SN1 9.33 s, 195.5 MB) and archive old-block reads (primary pruned
 at 5 h; archive served state and ten v2 calls at concurrency 10). Tests: tests/unit/test_snapshot_remediation_contract.py
 (50), tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5) and
-tests/unit/test_snapshot_archive_fallback.py (12); six existing test files carry test-author contract fixes;
-spec unchanged.
+tests/unit/test_snapshot_archive_fallback.py (12) and tests/unit/test_snapshot_post_shadow_fixes.py (13); six
+existing test files carry test-author contract fixes; spec unchanged.
 
-Next: shadow daily attach at 00:05 UTC on 2026-12-31 (today's 12:00 UTC catch-up cutoff had already passed when
-shadow was set), then a second at 00:05 UTC on 2027-01-01. Comparisons wait for the legacy baseline after each
-06:00 UTC Finalizer. The full 147-netuid pass, seal tick and full Finalizer ~870-write publication gate still
-need measurement; shadow covers only the 7-netuid cohort. Earliest cutover is 2027-01-02 00:05 UTC if those
-gates and two consecutive shadow cycles pass. See `kb/snapshot-spine.md` and the handoff.
+The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
+3 non-finite findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. A
+read-only scan of all 146 derived docs for 2026-12-30 found the same path non-finite on 44 netuids and no
+other non-finite field. The ROI finite-9999.0 sentinel (matching the legacy Finalizer ranking value),
+Discovery same-snapshot status refresh and ActiveSchedules pagination fixes are local until a later deploy;
+production is still the `d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027
+00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are deployed before the 1 Jan tick, both
+shadow cycles reach SHADOW_COMPLETE with ready comparisons/dry run, and the remaining full 147-netuid pass,
+seal-tick and full Finalizer ~870-write publication gates pass. See `kb/snapshot-spine.md` and the handoff.
 
 Prior a54a682 context retained: R2.7 passed (SN62 14.64 s / 229 MB, SN1 10.92 s / 266 MB under 30 s / 1024 MB),
 60 non-default weights remain APR-unvalidated, and the Data Foundation v1 plan is at

@@ -37,6 +37,7 @@ METRICS DOCUMENTATION:
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from src.models.enums import (
@@ -56,6 +57,11 @@ from src.models.schemas import (
     TaoflowHealth,
     ValidatorLandscape,
 )
+
+# A non-recoverable ROI (no earning miners, non-positive alpha price, or a
+# non-finite/overflowing division) is represented by this finite sentinel.
+# It matches the legacy Finalizer's existing ranking value for days_to_recoup.
+DAYS_TO_RECOUP_UNAVAILABLE = 9999.0
 
 
 class MetricsEngine:
@@ -485,11 +491,12 @@ class MetricsEngine:
             usefulness_mining: Primary decision metric — "is this subnet worth entering?"
             usefulness_staking: The validator variant (Metric 8) is the staking equivalent
             usefulness_risk: days_to_recoup tells you how long your capital is at risk
-            output_range: "net_tao_yield: [0, ∞) TAO/day; days_to_recoup: [0, ∞]; thirty_day: (-∞, ∞) TAO"
+            output_range: "net_tao_yield: [0, ∞) TAO/day; days_to_recoup: finite [0, ∞) with 9999.0 = not recoverable; thirty_day: (-∞, ∞) TAO"
             known_issues: |
                 - Average emission is misleading on WTA subnets (most earn 0, avg pulled up by top)
                 - No adjustment for YOUR likely rank position — assumes you'd be average
                 - Slippage estimate is conservative upper bound (ignores concentrated liquidity)
+                - days_to_recoup is 9999.0 when there are no earning miners, alpha price <= 0, or the division is non-finite/overflows; this is the same finite sentinel the legacy Finalizer already emits in ranking output (meaning not recoverable), never Infinity/NaN
             assumptions: |
                 - Does averaging across earning miners give a realistic estimate?
                 - Should we use median instead of mean for WTA subnets?
@@ -521,7 +528,7 @@ class MetricsEngine:
         if not miner_emissions or alpha_tao_price <= 0:
             return ROIEstimate(
                 net_tao_yield_per_day=0.0,
-                days_to_recoup=float("inf"),
+                days_to_recoup=DAYS_TO_RECOUP_UNAVAILABLE,
                 thirty_day_projected_tao=-registration_cost_tao,
                 alpha_tao_rate=max(0.0, alpha_tao_price),
                 earning_miners_count=len(miner_emissions),
@@ -536,12 +543,16 @@ class MetricsEngine:
         # Convert to TAO equivalent
         net_tao_yield_per_day = avg_alpha_emission * alpha_tao_price
 
-        # Days to recoup registration cost
-        days_to_recoup = (
-            registration_cost_tao / net_tao_yield_per_day
-            if net_tao_yield_per_day > 0
-            else float("inf")
-        )
+        # Days to recoup registration cost. Non-finite/overflowing results use
+        # the finite 9999.0 sentinel; finite results are never capped.
+        days_to_recoup = DAYS_TO_RECOUP_UNAVAILABLE
+        if net_tao_yield_per_day > 0:
+            try:
+                candidate = registration_cost_tao / net_tao_yield_per_day
+            except (OverflowError, ZeroDivisionError):
+                candidate = DAYS_TO_RECOUP_UNAVAILABLE
+            if math.isfinite(candidate):
+                days_to_recoup = candidate
 
         # 30-day projection (net of registration cost)
         thirty_day_tao = (net_tao_yield_per_day * 30) - registration_cost_tao

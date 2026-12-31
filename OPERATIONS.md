@@ -85,9 +85,13 @@ Bootstrap and deploy are complete. `CONFIG|SNAPSHOT_SPINE` mode=off was written 
 read back before CDK deployed commit `d94afed` (stack `UPDATE_COMPLETE` 13:56:31 UTC; 10 alarms, 8
 EventInvokeConfigs, 144 legacy schedules). Config is `mode=shadow`. The first controller tick at 14:05 UTC
 completed in 6.963 s / 101 MB and wrote protocol snapshot `snap-20261230T14Z-b9833941` OBSERVED. Discovery at
-14:24 UTC published 0 liveness findings and `tao-pipeline-liveness` is OK. The first daily shadow attach is
-00:05 UTC on 2026-12-31. The full-pass, seal-tick and full publication measurement gates and two shadow
-cycles still precede cutover.
+14:24 UTC published 0 liveness findings and `tao-pipeline-liveness` is OK. The first daily shadow attach at
+00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` INVALID with 3 non-finite findings at
+`roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. The local ROI finite-9999
+sentinel, same-snapshot Discovery status refresh and ActiveSchedules pagination fixes are not deployed yet;
+production remains the `d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027
+00:05 UTC; earliest cutover is 2027-01-03 00:05 UTC if the fixes are deployed before 1 Jan, both cycles reach
+SHADOW_COMPLETE with ready evidence, and the full-pass, seal-tick and full publication gates pass.
 
 Before deploying the fail-closed Snapshot Spine code, write `CONFIG|SNAPSHOT_SPINE` with `mode="off"` and the
 DESIGN 2.7 defaults, then read it back and confirm `mode=off`. Missing, malformed or unreadable config is an
@@ -105,9 +109,11 @@ first full tick wins `FULL_DAY#<date>` and only then deletes legacy `tao-subnet-
 to on after that date's shadow attach; wait for the next UTC date. Rollback needs no deploy: set `mode=off`,
 `on_since=null`, `force_legacy_reseed=true`; Discovery recreates every active subnet schedule and clears the
 flag after all succeed. Monitoring resumes through `PipelineLivenessFindings` (legacy ActiveSchedules < 50).
-The local suite is 1130 passed, including tests/unit/test_snapshot_remediation_contract.py,
-tests/cdk/test_snapshot_remediation_stack.py, tests/unit/test_snapshot_review_r2_contract.py and
-tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback);
+The local suite is 1143 passed, including tests/unit/test_snapshot_remediation_contract.py,
+tests/cdk/test_snapshot_remediation_stack.py, tests/unit/test_snapshot_review_r2_contract.py,
+tests/unit/test_snapshot_archive_fallback.py (12, Gate 4 R4.9 primary-then-explicit-archive worker fallback) and
+tests/unit/test_snapshot_post_shadow_fixes.py (13, finite ROI sentinel, same-snapshot status refresh,
+ActiveSchedules pagination);
 the contract test enforces the <=12 light pin+build JSON-RPC call budget and the production light tick
 measured 6.963 s / 101 MB. The full pass and full publication timing gates remain.
 Full pre-cutover live gates are in the handoff and `kb/snapshot-spine.md`.

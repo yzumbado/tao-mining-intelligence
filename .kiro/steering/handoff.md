@@ -24,13 +24,22 @@ published PipelineLivenessFindings 0; the alarm moved to OK. Evidence is in
 `output/gate4-shadow-first-tick.txt` and `output/gate4-discovery-liveness.txt`.
 
 Shadow schedule: the 12:00 UTC catch-up cutoff had already passed when shadow was set, so no shadow attach
-opened on 2026-12-30. The first daily shadow attach is 00:05 UTC on 2026-12-31 and the second is 00:05 UTC on
-2027-01-01. The cohort is [0,1,24,35,44,62,109]. Shadow comparison waits for that date's legacy baseline from
-the 06:00 UTC Finalizer, so expect comparison and dry-run evidence after 06:05 each day. Cutover is earliest
-2027-01-02 00:05 UTC, after two consecutive SHADOW_COMPLETE cycles with ready comparison and dry run. The full
-147-netuid pass, seal/validation tick and full Finalizer ~870-write publication gate are not yet measured;
-shadow covers only the 7-netuid cohort and these must be resolved separately before cutover. Rollback:
-mode=off, on_since=null, force_legacy_reseed=true.
+opened on 2026-12-30. The first daily shadow attach at 00:05 UTC on 2026-12-31 produced
+`snap-20261231T00Z-b9838122` as INVALID with 3 findings at `roi_estimate.days_to_recoup` for netuids 44/62/109;
+all 7 workers succeeded. A read-only scan of all 146 derived docs for 2026-12-30 found the same path
+non-finite on 44 netuids and no other non-finite field. The cohort is [0,1,24,35,44,62,109]. Shadow
+comparison waits for that date's legacy baseline from the 06:00 UTC Finalizer. The root cause was
+`MetricsEngine.compute_roi_estimates` returning non-finite `float("inf")` for no earning miners,
+non-positive alpha price, or overflowing division. Local fix: named `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0`
+sentinel for non-recoverable/non-finite results (finite values unchanged; same value the legacy Finalizer
+already emits in ranking output), Discovery status refresh updating the same snapshot's latest_attempt when
+its ledger state advances while never regressing PUBLISHED to PUBLISHING or replacing a newer site attempt,
+and ActiveSchedules scheduler pagination. These fixes are local until a later deploy; production is still the
+`d94afed` shadow deployment. The next required shadow cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest
+cutover is 2027-01-03 00:05 UTC if the fixes are deployed before the 1 Jan tick, both cycles reach
+SHADOW_COMPLETE with ready comparison/dry run, and the remaining full 147-netuid pass, seal/validation tick
+and full Finalizer ~870-write publication gate measurements pass (shadow covers only the 7-netuid cohort).
+Rollback: mode=off, on_since=null, force_legacy_reseed=true.
 
 Post-deploy validation: `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. The next
 legacy Finalizer run with the new image is 18:00 UTC; run `scripts/validate_all_metrics.py` after it. The
@@ -95,11 +104,12 @@ by production changes):
   rebuild deterministically and verify sha; DLQ repair sends the standard snapshot_subnet_dlq body; Discovery
   validates config before budget/chain/state writes.
 
-Test state after remediation, revision-2 re-review changes and Gate 4 R4.9 archive fallback hardening:
-1130 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache .venv/bin/pytest tests/ -q`).
-Four new test files are present: tests/unit/test_snapshot_remediation_contract.py (50),
-tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
-tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
+Test state after remediation, revision-2 re-review changes, Gate 4 R4.9 archive fallback hardening and
+post-shadow fixes: 1143 passed, 2 warnings (`JSII_RUNTIME_PACKAGE_CACHE_ROOT=/tmp/tao-jsii-cache
+.venv/bin/pytest tests/ -q`). Five new test files are present:
+tests/unit/test_snapshot_remediation_contract.py (50), tests/cdk/test_snapshot_remediation_stack.py (3),
+tests/unit/test_snapshot_review_r2_contract.py (5), tests/unit/test_snapshot_archive_fallback.py (12),
+tests/unit/test_snapshot_post_shadow_fixes.py (13). Six existing test files carry test-author
 contract fixes (committed with Gate 3: tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py).
 The spec directory is unchanged. Revision-2 production changes: latest_attempt.state is updated to PUBLISHED

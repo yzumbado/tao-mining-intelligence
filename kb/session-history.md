@@ -2,6 +2,24 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-31: Post-shadow ROI/status/pagination fixes (local only)
+
+- The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
+  3 findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded.
+- Root cause: `MetricsEngine.compute_roi_estimates` returned non-finite `float("inf")` for no earning miners,
+  non-positive alpha price, or overflowing division. A read-only full scan of all 146 derived docs for
+  2026-12-30 found the same path non-finite on 44 netuids and no other non-finite field.
+- Local production fixes: named `DAYS_TO_RECOUP_UNAVAILABLE = 9999.0` sentinel for non-recoverable/non-finite
+  ROI results (finite values unchanged; matches the legacy Finalizer's existing 9999.0 ranking value), Discovery
+  `refresh_snapshot_status` updates the same snapshot's latest_attempt when its ledger state advances (without
+  regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery ActiveSchedules
+  paginates all `list_schedules(NamePrefix="tao-subnet-")` pages (144, not first 100).
+- These fixes are local until a later deploy; production is still the shadow deployment from `d94afed`.
+- Full suite: 1143 passed including tests/unit/test_snapshot_post_shadow_fixes.py (13). The next required shadow
+  cycles are 1 Jan and 2 Jan 2027 00:05 UTC, so earliest cutover is 2027-01-03 00:05 UTC if the fixes are
+  deployed before the 1 Jan tick, both cycles reach SHADOW_COMPLETE with ready comparison/dry run, and the
+  remaining full-pass, seal-tick and full-publication gates pass. No commit, deploy or AWS write.
+
 ### Session 2026-12-30: Snapshot Spine v1 Gate 4 deployment (mode=shadow)
 
 - Wrote `CONFIG|SNAPSHOT_SPINE` mode=off with the DESIGN 2.7 defaults using a conditional PutItem, verified the
@@ -14,10 +32,10 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
 - Discovery at 14:24:24 UTC: 23.465 s, 213 MB, PipelineLivenessFindings 0, `tao-pipeline-liveness` alarm OK.
 - Deployed image bittensor 10.3.2 smoke: SN24 9.25 s, SN1 9.04 s, 196 MB; archive network metagraph read at
   block 9,832,441 succeeded.
-- The 12:00 UTC catch-up cutoff had passed, so the first shadow attach is 00:05 UTC on 2026-12-31 and the
-  second at 00:05 UTC on 2027-01-01. Comparisons wait for the legacy baseline after each 06:00 UTC Finalizer.
-  Earliest cutover is 2027-01-02 00:05 UTC after two consecutive SHADOW_COMPLETE cycles and the remaining
-  full-pass, seal-tick and full publication measurement gates.
+- The 12:00 UTC catch-up cutoff had passed, so no shadow attach opened on 2026-12-30. The first daily shadow
+  attach at 00:05 UTC on 2026-12-31 became INVALID (see the 2026-12-31 session entry); the next required
+  cycles are 1 Jan and 2 Jan 2027, making earliest cutover 2027-01-03 00:05 UTC if the post-shadow fixes are
+  deployed before 1 Jan and all remaining full-pass, seal-tick and full-publication gates pass.
 
 ### Session 2026-12-30: Snapshot Spine v1 Gate 3 implementation and review remediation (local only)
 
@@ -38,10 +56,11 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
   processor inputs only.
 - Live read-only RPC check at finalized head 9,833,941: Timestamp.Now returned 1,798,611,744,000 ms and
   NetworksAdded returned 147 active netuids including 0.
-- Full suite after remediation, revision-2 changes and Gate 4 R4.9 archive fallback hardening: 1130 passed,
-  2 warnings. New test files: tests/unit/test_snapshot_remediation_contract.py (50),
+- Full suite after remediation, revision-2 changes, Gate 4 R4.9 archive fallback hardening and post-shadow
+  fixes: 1143 passed, 2 warnings. New test files: tests/unit/test_snapshot_remediation_contract.py (50),
   tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
-  tests/unit/test_snapshot_archive_fallback.py (12). Six existing test files carry test-author
+  tests/unit/test_snapshot_archive_fallback.py (12), tests/unit/test_snapshot_post_shadow_fixes.py (13).
+  Six existing test files carry test-author
   contract fixes; spec unchanged. Gate 3 was committed and pushed as `5e16728`. Revision-2 production changes cover latest_attempt PUBLISHED after
   publication, complete stable-view heal after S12 race, <=12 light pin+build RPC calls via shared pin
   metadata, null pin timestamp rejection and fail-closed publication config helpers. No deploy or AWS write
