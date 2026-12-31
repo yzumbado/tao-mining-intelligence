@@ -19,13 +19,13 @@ Discovery `refresh_snapshot_status` updating the same snapshot's `latest_attempt
 (without regressing PUBLISHED to PUBLISHING or replacing a newer site attempt), and Discovery
 `_publish_health_metrics` paginating all `list_schedules(NamePrefix="tao-subnet-")` pages. The local suite is
 1147 passed and the independent review approved. Config remains `mode=shadow`; the stack has 10 alarms, all OK.
-The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused. The local 2026-12-31 alarm coverage
-adjustment (commit `ed0bdb2`, array-form fix uncommitted) replaces the two per-DLQ alarms with one
+The failed 2026-12-31 FULL_DAY slot remains INVALID and cannot be reused. The 2026-12-31 alarm coverage
+adjustment is live in `198330f` (deployed 2026-12-31 20:25 UTC) and replaces the two per-DLQ alarms with one
 `tao-dlq-not-empty` metric-math alarm using `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` and adds
 `tao-snapshot-controller-errors`, keeping 10 alarms with existing thresholds and SNS actions. The first deploy
-attempt was rejected by CloudWatch for positional MAX and rolled back; the array form was validated read-only
-with CloudWatch GetMetricData against the real SQS metrics (12 datapoints). Production still has the old
-10-alarm composition from `c9ee123` until a later successful deploy.
+attempt from `ed0bdb2` was rejected by CloudWatch for positional MAX and rolled back; the array form was
+validated read-only with CloudWatch GetMetricData against the real SQS metrics (12 datapoints). All 10 alarms
+are OK after their first evaluation.
 
 Post-fix `scripts/validate_chain_assumptions.py` ran at about 15:58 UTC and passed 15/15.
 

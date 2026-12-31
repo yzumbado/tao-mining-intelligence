@@ -2,7 +2,7 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
-### Session 2026-12-31 (later): alarm coverage adjustment (local)
+### Session 2026-12-31 (later): alarm coverage adjustment deployed
 
 - User approved replacing the two per-DLQ alarms with one `tao-dlq-not-empty` CloudWatch metric-math alarm
   (MAX([FILL(m_collection, 0), FILL(m_process, 0)]) over tao-collection-dlq and tao-process-subnet-dlq,
@@ -12,11 +12,12 @@ Newest first. The current state of the project is in `.kiro/steering/handoff.md`
 - The first alarm deploy attempt from commit `ed0bdb2` was rejected by CloudWatch because positional
   `MAX(...)` is invalid, and the stack rolled back. The expression was changed to the array form and the lead
   validated `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` read-only with CloudWatch GetMetricData against
-  the real SQS metrics (12 datapoints). Production still has the old 10-alarm composition from `c9ee123`; the
-  array-form fix and these docs are uncommitted and not deployed.
+  the real SQS metrics (12 datapoints). The array-form fix was deployed in commit `198330f` at 2026-12-31
+  20:25 UTC; the stack is UPDATE_COMPLETE and all 10 alarms are OK after their first evaluation.
 - Updated spec REQUIREMENTS R11.3 and DESIGN 8.3/12, plus AGENTS.md, README.md, OPERATIONS.md, the handoff,
   kb/snapshot-spine.md and kb/protocol-snapshot.md. Added tests/cdk/test_alarm_coverage.py (4); full suite is
-  1147 passed. The alarm change remains local only; production remains on `c9ee123` in shadow mode.
+  1147 passed. Production runs the alarm coverage from `198330f` with the application image from `c9ee123` in
+  shadow mode.
 
 ### Session 2026-12-31 (later): cost cleanup and post-fix Finalizer verification
 

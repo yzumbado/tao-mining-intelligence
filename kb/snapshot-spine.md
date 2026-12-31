@@ -81,13 +81,13 @@ post-shadow fixes and the 2026-12-31 alarm coverage adjustment: 1147 passed, 2 w
 .venv/bin/pytest tests/ -q. The six new test files are tests/unit/test_snapshot_remediation_contract.py (50),
 tests/cdk/test_snapshot_remediation_stack.py (3), tests/unit/test_snapshot_review_r2_contract.py (5),
 tests/unit/test_snapshot_archive_fallback.py (12), tests/unit/test_snapshot_post_shadow_fixes.py (13) and
-tests/cdk/test_alarm_coverage.py (4). The 2026-12-31 alarm coverage adjustment is local only (commit
-`ed0bdb2`, array-form fix uncommitted): one `tao-dlq-not-empty` metric-math alarm using
+tests/cdk/test_alarm_coverage.py (4). The 2026-12-31 alarm coverage adjustment is live in `198330f`, deployed
+2026-12-31 20:25 UTC: one `tao-dlq-not-empty` metric-math alarm using
 `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` replaces the two per-DLQ alarms and
 `tao-snapshot-controller-errors` is added, keeping 10 alarms with existing thresholds and SNS actions. The
 first deploy attempt was rejected by CloudWatch for positional MAX and rolled back; the array form was
-validated read-only with CloudWatch GetMetricData (12 datapoints). Production still has the old 10-alarm
-composition from `c9ee123` until a later successful deploy.
+validated read-only with CloudWatch GetMetricData (12 datapoints). All 10 alarms are OK after their first
+evaluation.
 Six existing test files carry test-author
 contract fixes committed with Gate 3 (tests/integration/test_snapshot_spine_migration.py, tests/unit/test_execution_budget.py,
 test_snapshot_controller.py, test_snapshot_identity.py, test_snapshot_ledger.py, test_snapshot_worker.py); the

@@ -116,12 +116,11 @@ tests/unit/test_snapshot_post_shadow_fixes.py (13, finite ROI sentinel, same-sna
 ActiveSchedules pagination) and tests/cdk/test_alarm_coverage.py (4, 2026-12-31 coverage adjustment);
 the contract test enforces the <=12 light pin+build JSON-RPC call budget and the production light tick
 measured 6.963 s / 101 MB. The full pass and full publication timing gates remain. The 2026-12-31 alarm
-coverage adjustment is local only (commit `ed0bdb2`, array-form fix uncommitted): one `tao-dlq-not-empty`
+coverage adjustment is live in `198330f`, deployed 2026-12-31 20:25 UTC: one `tao-dlq-not-empty`
 metric-math alarm using `MAX([FILL(m_collection, 0), FILL(m_process, 0)])` replaces the two per-DLQ alarms and
 `tao-snapshot-controller-errors` is added, keeping 10 alarms with existing thresholds and SNS actions. The first
 deploy attempt was rejected by CloudWatch for positional MAX and rolled back; the array form was validated
-read-only with CloudWatch GetMetricData (12 datapoints), and production still has the old 10-alarm composition
-from `c9ee123` until a later successful deploy. Full pre-cutover live gates are in the handoff and
+read-only with CloudWatch GetMetricData (12 datapoints). All 10 alarms are OK after their first evaluation. Full pre-cutover live gates are in the handoff and
 `kb/snapshot-spine.md`.
 
 Read-only local Gate 4 measurements: `.venv/bin/python scripts/snapshot_gate4_measure.py all` (or `light`,

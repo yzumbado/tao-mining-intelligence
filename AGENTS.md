@@ -9,15 +9,16 @@ computes miner and staker metrics, and publishes `rankings.json` and `staking_ra
 us-east-1, CLI profile `tao`. Personal account, free-tier bound.
 
 ## State in one line
-Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-31 15:55 UTC, deployed from
-`c9ee123`, following the 2026-12-30 `d94afed` deployment) with `CONFIG|SNAPSHOT_SPINE` in **shadow** mode. The new `tao-snapshot-controller` hourly rule is
+Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-31 20:25 UTC; application
+image from `c9ee123`, alarm coverage from `198330f`, following the 2026-12-30 `d94afed` deployment) with
+`CONFIG|SNAPSHOT_SPINE` in **shadow** mode. The new `tao-snapshot-controller` hourly rule is
 live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
 `snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
 deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
 replacement `tao-pipeline-liveness` alarm is OK and 146 legacy subnet schedules remain. The previous
 production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1147 passed.
 
-Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, post-shadow fixes `c9ee123`, config mode=shadow): the approved design in
+Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, post-shadow fixes `c9ee123`, alarm coverage `198330f`, config mode=shadow): the approved design in
 `.kiro/specs/snapshot-spine-v1/` is live in `lambda/src/snapshot/`, `lambda/src/snapshot_controller/`, the
 collector/processor/finalizer/discovery branches and `cdk/stacks/pipeline_stack.py`. The deployed Lambda image
 pins bittensor 10.3.2; real worker smoke there read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB, and the archive
@@ -29,14 +30,14 @@ tests/unit/test_snapshot_archive_fallback.py (12), tests/unit/test_snapshot_post
 tests/cdk/test_alarm_coverage.py (4); six existing test files carry test-author contract fixes; the spec is
 updated for the 2026-12-31 alarm coverage adjustment (R11.3, DESIGN 8.3 and 12).
 
-The 2026-12-31 alarm coverage adjustment is local only (commit `ed0bdb2`, array-form fix uncommitted): one
+The 2026-12-31 alarm coverage adjustment is live in `198330f`, deployed 2026-12-31 20:25 UTC after the first
+attempt from `ed0bdb2` was rejected by CloudWatch for positional MAX and rolled back. One
 `tao-dlq-not-empty` CloudWatch metric-math alarm (MAX([FILL(m_collection, 0), FILL(m_process, 0)]) over both
 DLQ queues, period 300 s, threshold 1, TreatMissingData notBreaching) replaces
 `tao-collection-dlq-not-empty` and `tao-process-dlq-not-empty`, and `tao-snapshot-controller-errors` is added
-(AWS/Lambda Errors Sum, 15-minute period, threshold 1). The first deploy attempt was rejected by CloudWatch for
-positional MAX and rolled back; the array form was validated read-only with CloudWatch GetMetricData against the
-real SQS metrics (12 datapoints). The alarm set stays at 10 with all existing thresholds and SNS alert actions
-unchanged, and production still has the old 10-alarm composition from `c9ee123` until a later successful deploy.
+(AWS/Lambda Errors Sum, 15-minute period, threshold 1). The array form was validated read-only with CloudWatch
+GetMetricData against the real SQS metrics (12 datapoints). The alarm set is 10 with all existing thresholds and
+SNS alert actions unchanged; all 10 alarms are OK after their first evaluation.
 
 The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with
 3 non-finite findings at `roi_estimate.days_to_recoup` for netuids 44/62/109; all 7 workers succeeded. A
