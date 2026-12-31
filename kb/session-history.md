@@ -2,6 +2,23 @@
 
 Newest first. The current state of the project is in `.kiro/steering/handoff.md`.
 
+### Session 2026-12-31 (later): cost cleanup and post-fix Finalizer verification
+
+- The 18:00 UTC legacy Finalizer with the fixed `c9ee123` image succeeded: 147 rankings, all_passed, 69.7 s /
+  150 MB. `scripts/validate_all_metrics.py` passed after it. The 06:00 UTC run also succeeded (pre-fix image).
+- Budget audit 2026-12-31 16:37 UTC: actual $0.538, forecast $0.555 of the $1 monthly limit. Cost: S3 $0.2147,
+  DynamoDB $0.1228, ECR $0.1088 before cleanup, Cost Explorer $0.0900, Payment Cryptography $0.0016.
+- Free tier: Lambda 78,615.59/400,000 GB-s (19.65%), Lambda requests 10,514/1,000,000, SQS 307,950/1,000,000
+  (30.80%), CloudWatch alarms 9.73 average with 10 current (limit 10), custom metrics 4.88 average with 7
+  current (limit 10), logs 0.01/5 GB.
+- ECR cleanup: the repo had 64 tagged images; deleted 61 old ones (no failures) and kept the current image
+  `f49d8586...` plus `a892db...` and `fa855c8c...` for rollback. Set the ECR lifecycle policy to keep the newest
+  3 tagged images and expire untagged images after 7 days. The previous policy only expired untagged images after
+  365 days, so the old tagged images accumulated. ECR savings will show in future bills, not December.
+- S3: data bucket 2.03 GB / 65,617 objects already has 90/180-day lifecycles; CDK asset bucket 3.7 MB already
+  expires noncurrent versions after 30 days. Added a site-bucket lifecycle expiring noncurrent versions after
+  30 days and aborting incomplete multipart uploads after 7 days. No business data was deleted.
+
 ### Session 2026-12-31: Post-shadow ROI/status/pagination fixes deployed
 
 - The first daily shadow attach at 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` as INVALID with

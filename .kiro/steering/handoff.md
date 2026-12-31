@@ -29,10 +29,11 @@ PipelineLivenessFindings is 0; all 10 alarms are OK. The status latest_attempt a
 PK/SK attributes as harmless extra fields, a cleanup candidate. The site status still has no current pointer,
 as expected in shadow.
 
-Next verification: the 18:00 UTC legacy Finalizer runs with the new image; the 1 Jan 00:05 UTC shadow snapshot
-is the first post-fix daily cycle, then 2 Jan. Earliest cutover is 2027-01-03 00:05 UTC if both cycles reach
-SHADOW_COMPLETE with ready comparison and dry run and the remaining gates pass. The full 147-netuid pass,
-seal/validation tick and full Finalizer ~870-write publication gate remain unmeasured.
+The 18:00 UTC legacy Finalizer with the fixed image succeeded: 147 rankings, all_passed, 69.7 s / 150 MB. The
+post-fix `scripts/validate_all_metrics.py` rerun passed. The 1 Jan 00:05 UTC shadow snapshot is the first
+post-fix daily cycle, then 2 Jan. Earliest cutover is 2027-01-03 00:05 UTC if both cycles reach SHADOW_COMPLETE
+with ready comparison and dry run and the remaining gates pass. The full 147-netuid pass, seal/validation tick
+and full Finalizer ~870-write publication gate remain unmeasured.
 
 ## Snapshot Spine v1 Gate 4 deployment and shadow start (2026-12-30, stack UPDATE_COMPLETE, mode=shadow)
 
@@ -40,7 +41,7 @@ Deployed commit `d94afed` to stack TaoPipeline with CDK. The stack reached `UPDA
 2026-12-30T13:56:31Z (deployment 175 s). `tao-snapshot-controller` (60 s / 256 MB / ARM64, retry 0), the hourly
 rule cron(5 * * * ? *) with target retry 0, the collection-queue ESM batch 1, the alarm swap to
 `tao-pipeline-liveness`, the lifecycle split and budget cap 26 are live. The stack has 10 alarms and 8
-EventInvokeConfigs; 144 legacy `tao-subnet-*` schedules remain. The Lambda image pins bittensor 10.3.2; real
+EventInvokeConfigs; 144 legacy `tao-subnet-*` schedules remained at deploy (146 by 2026-12-31). The Lambda image pins bittensor 10.3.2; real
 worker smoke in that version read SN24 in 9.25 s and SN1 in 9.04 s at 196 MB, and
 `AsyncSubtensor(network="archive")` read metagraph block 9,832,441.
 
@@ -71,8 +72,9 @@ SHADOW_COMPLETE with ready comparison/dry run, and the remaining full 147-netuid
 and full Finalizer ~870-write publication gate measurements pass (shadow covers only the 7-netuid cohort).
 Rollback: mode=off, on_since=null, force_legacy_reseed=true.
 
-Post-deploy validation: `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC. The next
-legacy Finalizer run with the new image is 18:00 UTC; run `scripts/validate_all_metrics.py` after it. The
+Post-deploy validation: `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC and again at
+about 15:58 UTC after the post-shadow fix deploy. The 18:00 UTC legacy Finalizer with the fixed image succeeded
+(147 rankings, all_passed, 69.7 s / 150 MB), and `scripts/validate_all_metrics.py` passed after it. The
 full-pass and full-publication gates cannot be measured by the 7-netuid shadow cohort and need an explicit
 plan before cutover.
 
@@ -366,16 +368,25 @@ next is W1 data contract.
 - Timeouts and memory: collector 30 s / 1024 MB (reserved concurrency 10), processor 15 s / 512 MB,
   finalizer 120 s / 512 MB, discovery 60 s / 256 MB, researcher 30 s / 256 MB, market observer 120 s / 256 MB,
   strategizer 60 s / 256 MB. All retries are 0.
-- Worst case if every invocation hits its timeout: 351,900 GB-s per 30-day month (363,630 for 31 days), against
-  a free tier of 400,000. `tests/cdk/test_pipeline_stack.py` recomputes this from the synthesized template and
-  fails if it exceeds the free tier. Measured usage is about 75K GB-s/month.
-- S3 lifecycle: raw data expires after 90 days, derived metrics after 180. DynamoDB TTL is on.
-- Baseline cost is about $0.30 to $0.40 a month (S3, ECR and DynamoDB are not free in this account). Budget
-  `tao-pipeline-monthly-limit-v2` ($1) emails at 50% actual and 100% forecast to yzumbado@gmail.com. The single
+- Worst case if every invocation hits its timeout: 375,720 GB-s per 31-day month (363,630 before the Snapshot
+  Spine controller), against a free tier of 400,000. `tests/cdk/test_pipeline_stack.py` recomputes this from
+  the synthesized template and fails if it exceeds the free tier. Measured December 2026 Lambda usage is
+  78,615.59 GB-s (19.65% of the free tier); the first controller tick was 6.963 s / 101 MB.
+- S3 lifecycle: raw data expires after 90 days, derived metrics after 180, snapshot-raw after 90 and snapshots
+  after 180. Site-bucket noncurrent versions expire after 30 days and incomplete uploads abort after 7 days
+  (added outside CDK on 2026-12-31). Logs retain 30 days. ECR asset repo now keeps the 3 newest tagged images
+  and expires untagged images after 7 days (outside CDK, set 2026-12-31). DynamoDB TTL is on.
+- Cost audit 2026-12-31 16:37 UTC: budget actual $0.538, forecast $0.555 against the $1 monthly limit; S3
+  $0.2147, DynamoDB $0.1228, ECR $0.1088 (before cleanup), Cost Explorer $0.0900, Payment Cryptography $0.0016.
+  Free-tier usage: Lambda 78,615.59/400,000 GB-s, SQS 307,950/1,000,000 requests, CloudWatch alarms 9.73
+  average with 10 current (limit 10), custom metrics 4.88 average with 7 current (limit 10), CloudWatch logs
+  0.01/5 GB. The 61 old ECR images were deleted on 2026-12-31; December cost will not drop retroactively, but
+  future ECR storage should. Cost Explorer ad hoc queries cost about $0.01 each, so avoid unnecessary audits.
+- The $1 budget `tao-pipeline-monthly-limit-v2` emails at 50% actual and 100% forecast to yzumbado@gmail.com. The single
   allowed Cost Anomaly monitor already existed, so CDK does not create one; its threshold was set to $1 with
   `scripts/tighten_anomaly_alerts.sh --apply` (done, outside CDK).
 - 10 CloudWatch alarms (the free limit), all routed to SNS email: DLQ not empty (x2), conformance findings,
-  market observer failing, subnets stale, schedules low, and an error alarm per Lambda for collector, processor,
+  market observer failing, subnets stale, pipeline liveness, and an error alarm per Lambda for collector, processor,
   finalizer, discovery (error alarms fire at 1 error).
 - June 2026 cost spike ($57) was CloudFront invalidations (37,445 paths) from the old per-subnet Finalizer runs,
   not Lambda. Now one `/*` invalidation per Finalizer run, 2 runs a day.

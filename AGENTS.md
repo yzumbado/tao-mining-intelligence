@@ -14,7 +14,7 @@ Production is Snapshot Spine v1 on stack TaoPipeline (`UPDATE_COMPLETE` 2026-12-
 live; its first tick at 14:05 UTC completed in 6.963 s / 101 MB and wrote protocol snapshot
 `snap-20261230T14Z-b9833941` (OBSERVED). Mode=off was bootstrapped and read back before deploy, and the
 deployed controller returned disabled. Discovery's 14:24 UTC run published 0 liveness findings; the
-replacement `tao-pipeline-liveness` alarm is OK and 144 legacy subnet schedules remain. The previous
+replacement `tao-pipeline-liveness` alarm is OK and 146 legacy subnet schedules remain. The previous
 production was `a54a682` (2026-12-26 03:28 UTC). The local suite is 1143 passed.
 
 Snapshot Spine v1 (code `5e16728`, archive fallback `d94afed`, post-shadow fixes `c9ee123`, config mode=shadow): the approved design in
@@ -41,7 +41,10 @@ seal-tick and full Finalizer ~870-write publication gates pass. See `kb/snapshot
 Discovery at 16:24 UTC on 2026-12-31 verified the fixes in production: `snapshot_status.json` latest_attempt is
 INVALID (sealed 01:05 UTC, 3 findings), ActiveSchedules is 146 matching the actual 146 legacy schedules,
 PipelineLivenessFindings is 0, and all 10 alarms are OK. The status attempt carries the ledger PK/SK attributes
-as harmless extra fields. The 18:00 UTC legacy Finalizer and the 1 Jan shadow cycle are the next checks.
+as harmless extra fields. The 18:00 UTC legacy Finalizer with the fixed image succeeded (147 rankings,
+all_passed) and `validate_all_metrics.py` passed; the 1 Jan shadow cycle is the next check. Cost cleanup on
+2026-12-31 deleted 61 old ECR images, set ECR to keep the newest 3 tagged images and site noncurrent versions
+to expire after 30 days; budget actual $0.538 / forecast $0.555 of $1; 10 alarms remain at the free-tier limit.
 
 Prior a54a682 context retained: R2.7 passed (SN62 14.64 s / 229 MB, SN1 10.92 s / 266 MB under 30 s / 1024 MB),
 60 non-default weights remain APR-unvalidated, and the Data Foundation v1 plan is at

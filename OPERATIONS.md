@@ -83,7 +83,7 @@ The agent sandbox cannot run these (no access to `~/.aws`); the user runs them a
 
 Bootstrap and deploy are complete. `CONFIG|SNAPSHOT_SPINE` mode=off was written with a conditional PutItem and
 read back before CDK deployed commit `d94afed` (stack `UPDATE_COMPLETE` 13:56:31 UTC; 10 alarms, 8
-EventInvokeConfigs, 144 legacy schedules). Config is `mode=shadow`. The first controller tick at 14:05 UTC
+EventInvokeConfigs, 146 legacy schedules by 2026-12-31; 144 at deploy). Config is `mode=shadow`. The first controller tick at 14:05 UTC
 completed in 6.963 s / 101 MB and wrote protocol snapshot `snap-20261230T14Z-b9833941` OBSERVED. Discovery at
 14:24 UTC published 0 liveness findings and `tao-pipeline-liveness` is OK. The first daily shadow attach at
 00:05 UTC on 2026-12-31 produced `snap-20261231T00Z-b9838122` INVALID with 3 non-finite findings at
@@ -421,19 +421,19 @@ aws sqs start-message-move-task --profile tao --region us-east-1 \
 
 ## Cost
 
-Measured in the 2026-12-13 audit (account 651484323929); not re-measured since the 2026-12-18 deploy. Re-run `scripts/aws_cost_audit.sh` about 7 days after a deploy:
+Measured 2026-12-31 (account 651484323929), month to date:
 
-- Lambda: ~77K GB-s/month in the last 30 days (free: 400K/month)
-- Lambda: ~10K requests/month (free: 1M/month)
-- SQS: forecast ~292K requests/month (free: 1M/month)
-- EventBridge Scheduler: ~4.5K invocations/month (free: 14M/month)
-- CloudWatch: 10 alarms, 6 custom metrics, <0.02 GB log ingestion/month
-- S3, DynamoDB, and ECR: about $0.30/month combined, not free
+- Lambda: 78,615.59 GB-s (free: 400,000/month, 19.65%); 10,514 requests (free: 1,000,000/month, 1.05%)
+- SQS: 307,950 requests (free: 1,000,000/month, 30.80%)
+- EventBridge Scheduler: 4,763 invocations (free: 14,000,000/month, 0.03%)
+- CloudWatch: 10 alarms (free limit 10; month average 9.73), 7 custom metrics (limit 10; average 4.88), 0.01 GB logs (free 5 GB). All log groups retain 30 days.
+- CloudFront: 51 invalidations (free 1,000), 174 requests (free 10M), 0.01 GB transfer (free 1,024 GB)
+- KMS: 135 requests (free 20,000)
+- S3, DynamoDB, ECR and Cost Explorer are billed. December actual $0.538, forecast $0.555 against the $1 budget. Breakdown: S3 $0.2147, DynamoDB $0.1228, ECR $0.1088 before cleanup, Cost Explorer $0.0900, Payment Cryptography $0.0016.
 - Account plan: PAID with $0 credits. Always-free limits still apply.
+- Cost cleanup 2026-12-31: deleted 61 unused ECR images, keeping the current image plus two rollback images. ECR lifecycle now keeps the newest 3 tagged images and expires untagged images after 7 days. Site-bucket noncurrent versions expire after 30 days and incomplete uploads abort after 7 days. The data bucket already uses 90/180-day lifecycles. ECR savings will appear in future bills, not the current month.
 
-Current account baseline is about $0.30-$0.40/month, not $0. The $1 budget
-notifies at 50% actual and 100% forecast. The execution-budget design bounds
-pipeline Lambda usage to 351,900 GB-s per 30-day month (363,630 for 31 days) even under timeout storms; a CDK test recomputes that ceiling from the template.
+The CDK test worst case is 375,720 GB-s per 31-day month (was 363,630 before Snapshot Spine) against the 400,000 free tier; measured usage above is far lower. The $1 budget notifies at 50% actual and 100% forecast. Re-run `scripts/aws_cost_audit.sh` about 7 days after a deploy; avoid ad hoc Cost Explorer calls because each costs about $0.01.
 
 Do not assume the whole account is free: Free Tier usage is account-wide.
 AiDevDayStack was a separate project in the same account; it was deleted and verified gone on 2026-12-13.

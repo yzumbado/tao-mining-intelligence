@@ -146,9 +146,9 @@ netuids 0..146):
   INVALID, sealed 01:05 UTC, findings 3; ActiveSchedules is 146 matching the actual 146 legacy schedules;
   PipelineLivenessFindings 0; all 10 alarms OK. The status latest_attempt carries the ledger's PK/SK extra
   attributes, a harmless cleanup candidate. The site has no current pointer, as expected in shadow.
-- Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC (before the post-shadow
-  fix deploy) and again at about 15:58 UTC after it. Run `scripts/validate_all_metrics.py` after the 18:00 UTC
-  legacy Finalizer with the new image.
+- Post-deploy `scripts/validate_chain_assumptions.py` passed 15/15 at about 14:29 UTC and again at about 15:58
+  UTC after the post-shadow fix deploy. The 18:00 UTC legacy Finalizer with `c9ee123` succeeded (147 rankings,
+  all_passed, 69.7 s / 150 MB), and `scripts/validate_all_metrics.py` passed after it.
 
 ## Gate 4 remaining before cutover
 
